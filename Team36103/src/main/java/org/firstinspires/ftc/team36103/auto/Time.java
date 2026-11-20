@@ -70,6 +70,7 @@ public class Time extends LinearOpMode {
             driveFor(0.0, 0.0, TURN_POWER, 0.3, "Spin right");
             // Arguments are 4-ball, 3-ball, 2-ball, 1-ball. The first true value wins.
             fireShot(true, false, false, false);
+            driveFor(0.0, 0.0, TURN_POWER, 1.0, "Spin right");
             driveFor(FORWARD_POWER, 0.0, 0.0, 0.5, "Forward");
         } finally {
             hardware.stopDrive();
