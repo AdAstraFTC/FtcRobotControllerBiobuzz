@@ -4,7 +4,7 @@
  * Study this OpMode and recreate it in your own team's module.
  */
 
-package org.firstinspires.ftc.team00000.autonomous;
+package org.firstinspires.ftc.team31192.autonomous;
 
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.team00000.Hardware;
+import org.firstinspires.ftc.team31192.Hardware;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,9 +38,9 @@ import java.util.List;
  * <p>Gains are starting values. Tune them from Panels on the field.</p>
  */
 @Configurable
-@Autonomous(name = "Short Left", group = "Autonomous")
+@Autonomous(name = "Short Right", group = "Autonomous")
 @SuppressWarnings("unused") // Instantiated by the FTC SDK from the @Autonomous annotation.
-public class ShortLeft extends OpMode {
+public class ShortRight extends OpMode {
     /** Cruise power while the target is farther than {@link #SLOW_DOWN_INCHES}. */
     public static double MAX_POWER = 0.65;
 
@@ -97,7 +97,7 @@ public class ShortLeft extends OpMode {
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
-                .linear(-24, 90);
+                .linear(24, 90);
     }
 
     @Override
