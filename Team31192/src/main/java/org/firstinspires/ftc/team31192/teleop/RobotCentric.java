@@ -9,6 +9,11 @@ import org.firstinspires.ftc.team31192.Hardware;
 
 /**
  * Gamepad 1 drives. Gamepad 2 runs the intake and the launcher.
+ *
+ * <p>Left trigger collects and left bumper ejects. Collect wins.
+ * Right trigger spins the flywheel and right bumper kicks.
+ * Y sets nectar and A sets pollen. Nectar wins.
+ * D-pad up extends the ramp and d-pad down retracts it. Extend wins.</p>
  */
 @TeleOp(name = "RobotCentric", group = "TeleOp")
 public class RobotCentric extends OpMode {

@@ -7,6 +7,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.team36103.Hardware;
 
+/**
+ * Gamepad 1 drives field-centrically and runs the intake, catapult, and flower ramps.
+ * {@code init_loop} shows whether the Pinpoint is READY.
+ */
 @TeleOp(name = "FieldCentric", group = "TeleOp")
 public class FieldCentric extends OpMode {
 
@@ -38,7 +42,6 @@ public class FieldCentric extends OpMode {
         runCatapult();
         runFlowerRamp();
 
-        // Telemetry
         hardware.addDriveTelemetry(telemetry);
         hardware.addMechanismTelemetry(telemetry);
         hardware.addPoseTelemetry(telemetry, DistanceUnit.MM, AngleUnit.DEGREES);

@@ -7,6 +7,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.team36104.Hardware;
 
+/**
+ * Gamepad 1 drives robot-centrically. Heading is the hub IMU yaw, zeroed in {@code init}.
+ */
 @TeleOp(name = "RobotCentric", group = "TeleOp")
 public class RobotCentric extends OpMode {
 
@@ -28,7 +31,6 @@ public class RobotCentric extends OpMode {
 
         hardware.driveRobotCentric(axial, lateral, yaw);
 
-        // Telemetry
         hardware.addDriveTelemetry(telemetry);
         hardware.addPoseTelemetry(telemetry, DistanceUnit.MM, AngleUnit.DEGREES);
         telemetry.addData("Mode", "Robot Centric");

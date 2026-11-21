@@ -7,6 +7,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.team00000.Hardware;
 
+/**
+ * Gamepad 1 drives robot-centrically. {@code init_loop} shows whether the Pinpoint is READY.
+ */
 @TeleOp(name = "RobotCentric", group = "TeleOp")
 public class RobotCentric extends OpMode {
 

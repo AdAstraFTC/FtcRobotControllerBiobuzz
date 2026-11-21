@@ -1,15 +1,7 @@
-/* Copyright (c) 2026 Coach Chris Lemoine - Team00000 Mentor Bot
+/* Team 31192 robot hardware.
  *
- * Team00000 is a reference and demonstration platform, not a library for direct use.
- *
- * Purpose:
- *  - Coaches and mentors use this robot and codebase to test ideas, validate patterns,
- *    and demonstrate best preactices.
- *  - Students are expected to study this code and recreate equivalent functionality
- *    in their own team's codebase (team31192, team36103, team36104, etc.).
- *
- * We extract strong patters from the official samples and implenet them cleanly here
- * as a teaching reference rather than editing the external.samples directly.
+ * Drive, intake, kicker, flywheel, launcher spine, ramp, and Pinpoint.
+ * Device names must match the Driver Station configuration.
  */
 
 package org.firstinspires.ftc.team31192;
@@ -88,7 +80,7 @@ public class Hardware {
      *   xOffset = how far sideways the FORWARD pod is. Left +, right -.
      *   yOffset = how far forward the STRAFE pod is. Forward +, back -.
      *
-     * Pedro reads these same fields. Teleop calls setOffsets with them in this order.
+     * initPinpoint passes them to setOffsets in this order. Pedro Constants reads the same fields.
      */
     public static final double FORWARD_POD_Y_MM = -153.50;
     public static final double STRAFE_POD_X_MM = 56.00;
@@ -134,7 +126,7 @@ public class Hardware {
          *
          * TEST PROCEDURE:
          *   Push the left stick forward
-         *   - If the robot drives backward, flip the direction od ALL four motors.
+         *   - If the robot drives backward, flip the direction of ALL four motors.
          *   - If strafing is wrong, adjust the left vs right pairs.
          */
         frontLeftDrive.setDirection(FRONT_LEFT_DIRECTION);
@@ -215,8 +207,10 @@ public class Hardware {
      * Movement is relative to the robot's current orientation.
      *
      * @param axial   Forward (+) / backward (-) power [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.right_stick_x})
      */
     public void driveRobotCentric(double axial, double lateral, double yaw) {
         double frontLeftPower  = axial + lateral + yaw;
@@ -227,7 +221,7 @@ public class Hardware {
         /*
          * Normalize wheel powers so no individual wheel exceeds ±1.0.
          * This preserves the intended direction of travel even when
-         * the combined request would otherwise saturate on or more motors.
+         * the combined request would otherwise saturate one or more motors.
          */
         double max = Math.max(Math.abs(frontLeftPower), Math.abs(frontRightPower));
         max = Math.max(max, Math.abs(backLeftPower));
@@ -244,13 +238,16 @@ public class Hardware {
     }
 
     /**
-     * Drives the robot in a **field-centric** manner.
-     * "Forward" on the joystick always moves the robot toward the positive Y-axis on the field,
-     * regardless of the robot's current rotation.
+     * Drives the robot field-relatively using the current Pinpoint heading.
      *
-     * @param axial   Forward (+) / backward (-) power relative to the field [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power relative to the field [-1.0, 1.0]
+     * <p>"Forward" is the heading-zero direction — the way the robot faced when
+     * pose was last reset — not automatically FTC field +Y.</p>
+     *
+     * @param axial   Forward (+) / backward (-) in the heading-zero frame [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe in the heading-zero frame [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.right_stick_x})
      */
     public void driveFieldCentric(double axial, double lateral, double yaw) {
         double theta = Math.atan2(axial, lateral);
