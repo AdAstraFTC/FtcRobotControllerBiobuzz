@@ -34,6 +34,9 @@ public class FieldCentric extends OpMode {
         double lateral =  gamepad1.left_stick_x;
         double yaw     =  gamepad1.right_stick_x;
 
+        boolean right = gamepad1.dpad_right || gamepad2.dpad_right;
+        boolean left = gamepad1.dpad_left || gamepad2.dpad_left;
+
         hardware.driveFieldCentric(axial, lateral, yaw);
         hardware.runIntake(gamepad2.left_trigger > 0.5, gamepad2.left_bumper);
         hardware.runFlywheel(gamepad2.right_trigger > 0.5);

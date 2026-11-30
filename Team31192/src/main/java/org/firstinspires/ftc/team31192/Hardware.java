@@ -54,7 +54,7 @@ public class Hardware {
     public static final String RAMP_SERVO_NAME = "rampServo";
     public static final String PINPOINT_NAME = "pinpoint";
 
-    public static final DcMotor.Direction INTAKE_DIRECTION = DcMotor.Direction.FORWARD;
+    public static final DcMotor.Direction INTAKE_DIRECTION = DcMotor.Direction.REVERSE;
     public static final CRServo.Direction KICKER_DIRECTION = CRServo.Direction.REVERSE;
     public static final DcMotor.Direction FLYWHEEL_DIRECTION = DcMotor.Direction.REVERSE;
 
@@ -180,6 +180,7 @@ public class Hardware {
         rampServo = hardwareMap.get(Servo.class, RAMP_SERVO_NAME);
         rampServo.setPosition(RAMP_RETRACTED);
     }
+
 
     private void initPinpoint (HardwareMap hardwareMap) {
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, PINPOINT_NAME);
