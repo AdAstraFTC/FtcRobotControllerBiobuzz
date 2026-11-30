@@ -55,7 +55,7 @@ public class Hardware {
     public static final String PINPOINT_NAME = "pinpoint";
 
     public static final DcMotor.Direction INTAKE_DIRECTION = DcMotor.Direction.REVERSE;
-    public static final CRServo.Direction KICKER_DIRECTION = CRServo.Direction.REVERSE;
+    public static final CRServo.Direction KICKER_DIRECTION = CRServo.Direction.FORWARD;
     public static final DcMotor.Direction FLYWHEEL_DIRECTION = DcMotor.Direction.REVERSE;
 
     /** Match power while the operator holds the matching control. */
@@ -332,8 +332,15 @@ public class Hardware {
      * Spins the flywheel at {@link #FLYWHEEL_POWER} while held. Release coasts.
      */
     public void runFlywheel(boolean launch) {
+        runFlywheel(launch, FLYWHEEL_POWER);
+    }
+
+    /**
+     * Spins the flywheel at {@code power} while held. Release coasts.
+     */
+    public void runFlywheel(boolean launch, double power) {
         if (launch) {
-            setFlywheelPower(FLYWHEEL_POWER);
+            setFlywheelPower(power);
         } else {
             stopFlywheel();
         }
