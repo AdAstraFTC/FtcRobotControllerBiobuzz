@@ -1,10 +1,6 @@
-/* Copyright (c) 2026 Coach Chris Lemoine - Team00000 Mentor Bot
- *
- * Team00000 is a reference and demonstration platform, not a library for direct use.
- * Study this OpMode and recreate it in your own team's module.
- */
+/* Team 31192. Adapted from the Team00000 mentor route. */
 
-package org.firstinspires.ftc.team00000.autonomous;
+package org.firstinspires.ftc.team31192.autonomous;
 
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -13,7 +9,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.team00000.Hardware;
+import org.firstinspires.ftc.team31192.Hardware;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,15 +1,7 @@
-/* Copyright (c) 2026 Coach Chris Lemoine - Team00000 Mentor Bot
+/* Team 31192 robot hardware.
  *
- * Team00000 is a reference and demonstration platform, not a library for direct use.
- *
- * Purpose:
- *  - Coaches and mentors use this robot and codebase to test ideas, validate patterns,
- *    and demonstrate best preactices.
- *  - Students are expected to study this code and recreate equivalent functionality
- *    in their own team's codebase (team31192, team36103, team36104, etc.).
- *
- * We extract strong patters from the official samples and implenet them cleanly here
- * as a teaching reference rather than editing the external.samples directly.
+ * Drive, intake, kicker, flywheel, launcher spine, ramp, and Pinpoint.
+ * Device names must match the Driver Station configuration.
  */
 
 package org.firstinspires.ftc.team31192;
@@ -17,6 +9,7 @@ package org.firstinspires.ftc.team31192;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.EncoderDirection;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.GoBildaOdometryPods;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -37,7 +30,7 @@ public class Hardware {
     private DcMotor backLeftDrive = null;
     private DcMotor backRightDrive = null;
     private DcMotor intakeMotor = null;
-    private DcMotor kickerMotor = null;
+    private CRServo kicker = null;
     private DcMotor flywheelMotor = null;
     private Servo launcherSpine = null;
     private Servo rampServo = null;
@@ -55,19 +48,20 @@ public class Hardware {
     public static final String BACK_LEFT_NAME = "backLeftDrive";
     public static final String BACK_RIGHT_NAME = "backRightDrive";
     public static final String INTAKE_NAME = "intakeMotor";
-    public static final String KICKER_NAME = "kickerMotor";
+    public static final String KICKER_NAME = "kickerServo";
     public static final String FLYWHEEL_NAME = "flywheelMotor";
     public static final String LAUNCHER_SPINE_NAME = "launcherSpine";
     public static final String RAMP_SERVO_NAME = "rampServo";
     public static final String PINPOINT_NAME = "pinpoint";
 
     public static final DcMotor.Direction INTAKE_DIRECTION = DcMotor.Direction.FORWARD;
-    public static final DcMotor.Direction KICKER_DIRECTION = DcMotor.Direction.REVERSE;
+    public static final CRServo.Direction KICKER_DIRECTION = CRServo.Direction.REVERSE;
     public static final DcMotor.Direction FLYWHEEL_DIRECTION = DcMotor.Direction.REVERSE;
 
-    /** Held power while testing direction. Raise this after the spin direction is confirmed. */
+    /** Match power while the operator holds the matching control. */
     public static final double INTAKE_POWER = 1.0;
     public static final double KICKER_POWER = 1.0;
+    /** Open-loop launch power. Launcher Test starts here and steps by 0.01. */
     public static final double FLYWHEEL_POWER = 0.5;
     public static final double SPINE_POLLEN_POSITION = 0.5;
     public static final double SPINE_NECTAR_POSITION = 0.0;
@@ -86,7 +80,7 @@ public class Hardware {
      *   xOffset = how far sideways the FORWARD pod is. Left +, right -.
      *   yOffset = how far forward the STRAFE pod is. Forward +, back -.
      *
-     * Pedro reads these same fields. Teleop calls setOffsets with them in this order.
+     * initPinpoint passes them to setOffsets in this order. Pedro Constants reads the same fields.
      */
     public static final double FORWARD_POD_Y_MM = -153.50;
     public static final double STRAFE_POD_X_MM = 56.00;
@@ -106,7 +100,8 @@ public class Hardware {
      * ===================================================== */
     public Hardware(HardwareMap hardwareMap) {
         initDriveMotors(hardwareMap);
-        initIntakeMotors(hardwareMap);
+        initIntakeMotor(hardwareMap);
+        initKicker(hardwareMap);
         initFlywheelMotors(hardwareMap);
         initLauncherSpine(hardwareMap);
         initRampServo(hardwareMap);
@@ -131,7 +126,7 @@ public class Hardware {
          *
          * TEST PROCEDURE:
          *   Push the left stick forward
-         *   - If the robot drives backward, flip the direction od ALL four motors.
+         *   - If the robot drives backward, flip the direction of ALL four motors.
          *   - If strafing is wrong, adjust the left vs right pairs.
          */
         frontLeftDrive.setDirection(FRONT_LEFT_DIRECTION);
@@ -151,19 +146,23 @@ public class Hardware {
         backLeftDrive.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         backRightDrive.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
     }
-    private void initIntakeMotors (HardwareMap hardwareMap) {
+    private void initIntakeMotor(HardwareMap hardwareMap) {
         intakeMotor = hardwareMap.get(DcMotor.class, INTAKE_NAME);
-        kickerMotor = hardwareMap.get(DcMotor.class, KICKER_NAME);
 
         intakeMotor.setDirection(INTAKE_DIRECTION);
-        kickerMotor.setDirection(KICKER_DIRECTION);
 
-        // Coast if a piece jams the roller. Brake so the kicker stops when the trigger is released.
+        // Coast if a piece jams the roller.
         intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        kickerMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-
         intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        kickerMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+    }
+
+    /**
+     * Continuous-rotation servo on a servo port. Power 0 holds the neutral pulse and stops the servo.
+     */
+    private void initKicker(HardwareMap hardwareMap) {
+        kicker = hardwareMap.get(CRServo.class, KICKER_NAME);
+        kicker.setDirection(KICKER_DIRECTION);
+        kicker.setPower(0.0);
     }
     private void initFlywheelMotors (HardwareMap hardwareMap) {
         flywheelMotor = hardwareMap.get(DcMotor.class, FLYWHEEL_NAME);
@@ -177,7 +176,7 @@ public class Hardware {
         launcherSpine.setPosition(SPINE_POLLEN_POSITION);
     }
 
-    public void initRampServo (HardwareMap hardwareMap) {
+    private void initRampServo(HardwareMap hardwareMap) {
         rampServo = hardwareMap.get(Servo.class, RAMP_SERVO_NAME);
         rampServo.setPosition(RAMP_RETRACTED);
     }
@@ -208,8 +207,10 @@ public class Hardware {
      * Movement is relative to the robot's current orientation.
      *
      * @param axial   Forward (+) / backward (-) power [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.right_stick_x})
      */
     public void driveRobotCentric(double axial, double lateral, double yaw) {
         double frontLeftPower  = axial + lateral + yaw;
@@ -220,7 +221,7 @@ public class Hardware {
         /*
          * Normalize wheel powers so no individual wheel exceeds ±1.0.
          * This preserves the intended direction of travel even when
-         * the combined request would otherwise saturate on or more motors.
+         * the combined request would otherwise saturate one or more motors.
          */
         double max = Math.max(Math.abs(frontLeftPower), Math.abs(frontRightPower));
         max = Math.max(max, Math.abs(backLeftPower));
@@ -237,13 +238,16 @@ public class Hardware {
     }
 
     /**
-     * Drives the robot in a **field-centric** manner.
-     * "Forward" on the joystick always moves the robot toward the positive Y-axis on the field,
-     * regardless of the robot's current rotation.
+     * Drives the robot field-relatively using the current Pinpoint heading.
      *
-     * @param axial   Forward (+) / backward (-) power relative to the field [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power relative to the field [-1.0, 1.0]
+     * <p>"Forward" is the heading-zero direction — the way the robot faced when
+     * pose was last reset — not automatically FTC field +Y.</p>
+     *
+     * @param axial   Forward (+) / backward (-) in the heading-zero frame [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe in the heading-zero frame [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.right_stick_x})
      */
     public void driveFieldCentric(double axial, double lateral, double yaw) {
         double theta = Math.atan2(axial, lateral);
@@ -288,47 +292,50 @@ public class Hardware {
      * Positive power kicks the piece out. Negative power runs the kicker backward.
      */
     public void setKickerPower(double power) {
-        kickerMotor.setPower(Range.clip(power, -1.0, 1.0));
+        kicker.setPower(Range.clip(power, -1.0, 1.0));
     }
 
     /**
-     * Collect wins over eject. Kick wins over kick-reverse.
-     * Each requested motor runs at its fixed power while the button is held.
+     * Collect wins over eject. The intake runs at {@link #INTAKE_POWER} while held.
      */
-    public void runIntake(boolean collect, boolean eject, boolean kick, boolean kickReverse) {
+    public void runIntake(boolean collect, boolean eject) {
         double intakePower = 0.0;
         if (collect) {
             intakePower = INTAKE_POWER;
         } else if (eject) {
             intakePower = -INTAKE_POWER;
         }
-        double kickerPower = 0.0;
-        if (kick) {
-            kickerPower = KICKER_POWER;
-        } else if (kickReverse) {
-            kickerPower = -KICKER_POWER;
-        }
         setIntakePower(intakePower);
-        setKickerPower(kickerPower);
+    }
+
+    /** Runs the kicker at {@link #KICKER_POWER} while held. */
+    public void runKicker(boolean kick) {
+        if (kick) {
+            setKickerPower(KICKER_POWER);
+        } else {
+            setKickerPower(0.0);
+        }
     }
 
     public void stopIntake() {
         setIntakePower(0.0);
+    }
+
+    public void stopKicker() {
         setKickerPower(0.0);
     }
 
     public void setFlywheelPower(double power) {flywheelMotor.setPower(Range.clip(power, -1.0, 1.0));}
 
-    public void runFlywheel(boolean hiveLaunch, boolean flowerLaunch, boolean fixJam) {
-        double flywheelPower = 0.0;
-        if (hiveLaunch) {
-            flywheelPower = FLYWHEEL_POWER;
-        } else if (flowerLaunch) {
-            flywheelPower = 0.5 * FLYWHEEL_POWER;
-        } else if (fixJam) {
-            flywheelPower = -FLYWHEEL_POWER;
+    /**
+     * Spins the flywheel at {@link #FLYWHEEL_POWER} while held. Release coasts.
+     */
+    public void runFlywheel(boolean launch) {
+        if (launch) {
+            setFlywheelPower(FLYWHEEL_POWER);
+        } else {
+            stopFlywheel();
         }
-        setFlywheelPower(flywheelPower);
     }
 
     public void stopFlywheel() {
@@ -440,7 +447,7 @@ public class Hardware {
 
     public void addIntakeTelemetry(org.firstinspires.ftc.robotcore.external.Telemetry telemetry) {
         telemetry.addData("Intake", "%.2f", intakeMotor.getPower());
-        telemetry.addData("Kicker", "%.2f", kickerMotor.getPower());
+        telemetry.addData("Kicker", "%.2f", kicker.getPower());
         telemetry.addData("Flywheel", "%.2f", flywheelMotor.getPower());
         telemetry.addData("Spine", "%.2f", launcherSpine.getPosition());
         telemetry.addData("Ramp", "%.2f", rampServo.getPosition());

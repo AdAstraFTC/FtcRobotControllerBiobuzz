@@ -81,7 +81,7 @@ public class Hardware {
          *
          * TEST PROCEDURE:
          *   Push the left stick forward
-         *   - If the robot drives backward, flip the direction od ALL four motors.
+         *   - If the robot drives backward, flip the direction of ALL four motors.
          *   - If strafing is wrong, adjust the left vs right pairs.
          */
         frontLeftDrive.setDirection(FRONT_LEFT_DIRECTION);
@@ -129,7 +129,8 @@ public class Hardware {
      * Movement is relative to the robot's current orientation.
      *
      * @param axial   Forward (+) / backward (-) power [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
      */
     public void driveRobotCentric(double axial, double lateral, double yaw) {
@@ -141,7 +142,7 @@ public class Hardware {
         /*
          * Normalize wheel powers so no individual wheel exceeds ±1.0.
          * This preserves the intended direction of travel even when
-         * the combined request would otherwise saturate on or more motors.
+         * the combined request would otherwise saturate one or more motors.
          */
         double max = Math.max(Math.abs(frontLeftPower), Math.abs(frontRightPower));
         max = Math.max(max, Math.abs(backLeftPower));
@@ -158,13 +159,16 @@ public class Hardware {
     }
 
     /**
-     * Drives the robot in a **field-centric** manner.
-     * "Forward" on the joystick always moves the robot toward the positive Y-axis on the field,
-     * regardless of the robot's current rotation.
+     * Drives the robot field-relatively using the current hub IMU yaw.
      *
-     * @param axial   Forward (+) / backward (-) power relative to the field [-1.0, 1.0]
-     * @param lateral Left (+) / right (-) strafe power relative to the field [-1.0, 1.0]
+     * <p>"Forward" is the heading-zero direction — the way the robot faced at
+     * the last {@link #resetHeading()} — not automatically FTC field +Y.</p>
+     *
+     * @param axial   Forward (+) / backward (-) in the heading-zero frame [-1.0, 1.0]
+     * @param lateral Right (+) / left (-) strafe in the heading-zero frame [-1.0, 1.0]
+     *                (same sign as {@code gamepad.left_stick_x})
      * @param yaw     Clockwise (+) / counter-clockwise (-) rotation power [-1.0, 1.0]
+     *                (same sign as {@code gamepad.right_stick_x})
      */
     public void driveFieldCentric(double axial, double lateral, double yaw) {
         double theta = Math.atan2(axial, lateral);
