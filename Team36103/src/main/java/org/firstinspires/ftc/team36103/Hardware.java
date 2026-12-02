@@ -78,12 +78,12 @@ public class Hardware {
     public static final double CATAPULT_HOLD_POWER = 0.0;
 
     /** Milliseconds the shot power is applied before the automatic return. */
-    public static final double CATAPULT_RUN_MS = 150;
+    public static final double CATAPULT_RUN_MS = 90;
     /** Milliseconds of down power after a shot. Increase if the arm does not seat. */
     public static final double CATAPULT_RETURN_MS = 200;
 
     /** Positional servo travel. Horn offsets are baked into the start angles. */
-    public static final double SERVO_RANGE_DEG = 270.0;
+    public static final double SERVO_RANGE_DEG = 1800.0;
     public static final double LEFT_SERVO_START_DEG = 240.0;
     public static final double RIGHT_SERVO_START_DEG = 30.0;
     public static final double SERVO_TRAVEL_DEG = 105.0;
