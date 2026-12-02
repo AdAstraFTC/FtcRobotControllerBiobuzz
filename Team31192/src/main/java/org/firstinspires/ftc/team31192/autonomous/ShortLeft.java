@@ -1,4 +1,8 @@
-/* Team 31192. Adapted from the Team00000 mentor route. */
+/* Copyright (c) 2026 Coach Chris Lemoine - Team00000 Mentor Bot
+ *
+ * Team00000 is a reference and demonstration platform, not a library for direct use.
+ * Study this OpMode and recreate it in your own team's module.
+ */
 
 package org.firstinspires.ftc.team31192.autonomous;
 

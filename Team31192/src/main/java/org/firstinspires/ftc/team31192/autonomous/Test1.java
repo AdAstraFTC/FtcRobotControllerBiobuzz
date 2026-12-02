@@ -46,7 +46,7 @@ public class Test1 extends OpMode {
     public static double FORWARD_INCHES = 100.0;
 
     /** Cruise power while the target is farther than {@link #SLOW_DOWN_INCHES}. */
-    public static double MAX_POWER = 0.40;
+    public static double MAX_POWER = 1.0;
 
     /**
      * Inside this distance, translation power falls from {@link #MAX_POWER}
@@ -61,7 +61,7 @@ public class Test1 extends OpMode {
     public static double YAW_GAIN = 1.5;
 
     /** Cap on heading power so a large heading error cannot steal the whole drive. */
-    public static double MAX_YAW_POWER = 0.30;
+    public static double MAX_YAW_POWER = 1.0;
 
     /** Heading power floor outside the heading tolerance. */
     public static double MIN_YAW_POWER = 0.10;
@@ -103,16 +103,17 @@ public class Test1 extends OpMode {
         return new PathBuilder()
                 .pause(2.0)
                 .linear(17,0)
+                .linear(75,95)
                 .linear(20,180)
+                .linear(20,90)
                 .yaw(90)
-                .linear(110,0)
-                .pause(2)
-                .linear(5,10)
+                .linear(,0)
+                .linear(15,90)
+                .linear(7,0)
                 .pause(2)
                 .linear(3,180)
-                .yaw(270)
-                .linear(30,0)
-                .linear(2,270)
+                .yaw(90)
+                .linear(30,180)
 
                 ;
     }

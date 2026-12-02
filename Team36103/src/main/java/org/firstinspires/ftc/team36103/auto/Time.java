@@ -40,7 +40,7 @@ import org.firstinspires.ftc.team36103.Hardware;
  *
  * <p>Drive power goes through {@link Hardware#driveRobotCentric}. The shot
  * goes through {@link Hardware#runCatapult}, the same up-then-return sequence
- * teleop uses . This OpMode only chooses when the shot starts. Hardware owns
+ * teleop uses. This OpMode only chooses when the shot starts. Hardware owns
  * the stroke times and powers. The robot is stopped before the shot.</p>
  */
 @Autonomous(name = "Time", group = "Robot")
@@ -48,6 +48,11 @@ public class Time extends LinearOpMode {
 
     private static final double FORWARD_POWER = 1.0;
     private static final double TURN_POWER = 1.0;
+
+    private static final double LEG1_SECONDS = 1.5;
+    private static final double LEG2_SECONDS = 0.3;
+    private static final double LEG3_SECONDS = 0.5;
+    private static final double LEG4_SECONDS = 0.3;
 
     private Hardware hardware;
     private final ElapsedTime runtime = new ElapsedTime();
@@ -64,14 +69,14 @@ public class Time extends LinearOpMode {
         waitForStart();
 
         try {
-            driveFor(FORWARD_POWER, 0.0, 0.0, 1.5, "Forward");
-            driveFor(0.0, 0.0, TURN_POWER, 0.3, "Spin right");
-            driveFor(FORWARD_POWER, 0.0, 0.0, 0.5, "Forward");
-            driveFor(0.0, 0.0, TURN_POWER, 0.3, "Spin right");
+            fireShot(false, false, false, true);
+            driveFor(0.0, 0.0, TURN_POWER, LEG2_SECONDS, "Spin right");
+            driveFor(FORWARD_POWER, 0.0, 0.0, LEG1_SECONDS, "Forward");
+            driveFor(0.0, 0.0, TURN_POWER, LEG2_SECONDS, "Spin right");
+            driveFor(FORWARD_POWER, 0.0, 0.0, LEG3_SECONDS, "Forward");
+            driveFor(0.0, 0.0, TURN_POWER, LEG4_SECONDS, "Spin right");
             // Arguments are 4-ball, 3-ball, 2-ball, 1-ball. The first true value wins.
-            fireShot(true, false, false, false);
-            driveFor(0.0, 0.0, TURN_POWER, 1.0, "Spin right");
-            driveFor(FORWARD_POWER, 0.0, 0.0, 0.5, "Forward");
+            fireShot(false, false, false, true);
         } finally {
             hardware.stopDrive();
             hardware.stopCatapult();
