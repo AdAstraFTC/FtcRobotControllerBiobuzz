@@ -22,33 +22,37 @@ import java.util.List;
  * Follow a route of straight lines and turns, then hold, using the Pinpoint pose.
  *
  * <p>Edit {@link #buildPath()} to stack the route. {@code linear} adds one straight
- * line at an angle, without turning. {@code yaw} turns in place. {@code pause}
- * holds the pose where the previous path ended. The next path starts where the
- * previous one ended.</p>
+ * line. Its angle is {@code travelDegrees}: where the robot goes, not which way
+ * it faces. {@code linear} with {@code turnDegrees} drives that same line and
+ * rotates the robot across the distance. {@code turn} rotates in place.
+ * {@code pause} holds the pose where the previous path ended. The next path
+ * starts where the previous one ended.</p>
  *
  * <p>Constructs {@link Hardware} only. Hardware already owns the drive motors
  * and the Pinpoint. Leave Pedro's {@code Follower} out of this OpMode.</p>
  *
  * <p>The route is robot-start-relative. Pinpoint +X is the direction the
  * robot faced when pose was reset, +Y is left, and heading increases
- * counter-clockwise. On a path, a linear angle is clockwise from the current
- * path heading: 0 is forward, 90 is right, and 180 is back. Positive yaw is
- * clockwise. Leave room for every segment.</p>
+ * counter-clockwise. {@code travelDegrees} is clockwise from the path heading
+ * at the start of that segment: 0 is forward, 90 is right, and 180 is back.
+ * {@code turnDegrees} rotates the robot, positive clockwise. Leave room for
+ * every segment.</p>
  *
  * <p>Gains are starting values. Tune them from Panels on the field.</p>
  */
 @Configurable
-@Autonomous(name = "Auto_1", group = "Autonomous")
+@Autonomous(name = "Two Tip Park", group = "Autonomous")
 @SuppressWarnings("unused") // Instantiated by the FTC SDK from the @Autonomous annotation.
-public class Auto_1 extends OpMode {
+public class TwoTipPark extends OpMode {
+
     /** Cruise power while the target is farther than {@link #SLOW_DOWN_INCHES}. */
-    public static double MAX_POWER = 0.65;
+    public static double MAX_POWER = 1.0;
 
     /**
      * Inside this distance, translation power falls from {@link #MAX_POWER}
      * toward {@link #MIN_POWER}. Raise it if the robot overshoots.
      */
-    public static double SLOW_DOWN_INCHES = 6.0;
+    public static double SLOW_DOWN_INCHES = 24.0;
 
     /** Translation power floor outside the position tolerance, so friction does not stall the approach. */
     public static double MIN_POWER = 0.12;
@@ -57,7 +61,7 @@ public class Auto_1 extends OpMode {
     public static double YAW_GAIN = 1.5;
 
     /** Cap on heading power so a large heading error cannot steal the whole drive. */
-    public static double MAX_YAW_POWER = 0.30;
+    public static double MAX_YAW_POWER = 1.0;
 
     /** Heading power floor outside the heading tolerance. */
     public static double MIN_YAW_POWER = 0.10;
@@ -77,6 +81,7 @@ public class Auto_1 extends OpMode {
     private double axial;
     private double lateral;
     private double yaw;
+    private double headingGoalRadians;
     private boolean holding;
     private boolean pausing;
     private boolean calibrating;
@@ -84,12 +89,14 @@ public class Auto_1 extends OpMode {
     /**
      * Stack the autonomous here. Each call adds one path, in order.
      *
-     * <p>{@code linear(24, 0).pause(1.0).yaw(90).linear(24, 45)} drives forward
-     * 24 in, holds that pose for 1 second, turns 90 degrees clockwise, then
-     * drives 24 in at 45 degrees clockwise from the new heading. A yaw takes
-     * the short way, so keep each yaw inside 180 degrees and chain yaw paths
-     * for a larger turn. {@code pause} does not move the target. Its clock
-     * starts once the robot is inside the tolerances, and the drive keeps
+     * <p>{@code linear(24, 0).pause(1.0).turn(90).linear(24, 45)} drives forward
+     * 24 in, holds that pose for 1 second, turns 90 degrees clockwise in place,
+     * then drives 24 in at 45 degrees to the robot's right. The robot does not
+     * rotate on that last line. {@code linear(24, 0, 90)} drives forward 24 in
+     * and rotates 90 degrees clockwise across that distance. A turn takes the
+     * short way, so keep each {@code turnDegrees} inside 180 degrees and chain
+     * turns for a larger rotation. {@code pause} does not move the target. Its
+     * clock starts once the robot is inside the tolerances, and the drive keeps
      * correcting until the time is up.</p>
      *
      * <p>This runs every loop. Read constants here, not the live pose, so a
@@ -98,16 +105,10 @@ public class Auto_1 extends OpMode {
     private PathBuilder buildPath() {
         return new PathBuilder()
                 .pause(2.0)
-                .linear(15,0)
-                .linear(15,180)
-                .linear(5,90)
-                .yaw(90)
-                .linear(100,3)
-                .linear(20,45)
-                .pause(4)
-                .linear(5,200)
-                .yaw(-90)
-                .linear(33,0)
+                .linear(23,0)
+                .linear(120,108,90)
+                .pause(4.0)
+                .linear(34,-95, 90)
                 ;
     }
 
@@ -166,10 +167,12 @@ public class Auto_1 extends OpMode {
         // Pinpoint field frame: +X forward at reset, +Y left, heading CCW.
         double forwardError = target.xInches - x;
         double leftError = target.yInches - y;
-        double headingError = AngleUnit.normalizeRadians(target.headingRadians - heading);
+        headingGoalRadians = commandHeading(target, x, y);
+        double headingError = AngleUnit.normalizeRadians(headingGoalRadians - heading);
+        double finalHeadingError = AngleUnit.normalizeRadians(target.headingRadians - heading);
         double distance = Math.hypot(forwardError, leftError);
         boolean onTarget = distance <= POSITION_TOLERANCE_INCHES
-                && Math.abs(Math.toDegrees(headingError)) <= HEADING_TOLERANCE_DEGREES;
+                && Math.abs(Math.toDegrees(finalHeadingError)) <= HEADING_TOLERANCE_DEGREES;
         pausing = target.pauseSeconds > 0.0
                 && pauseSegment == segmentIndex
                 && pauseElapsedSeconds < target.pauseSeconds;
@@ -263,6 +266,28 @@ public class Auto_1 extends OpMode {
         return (now - pauseStartNanos) / 1.0e9;
     }
 
+    /**
+     * Heading the drive should track now. A combined segment aims partway
+     * through its yaw, in proportion to distance already traveled along the
+     * straight vector. Every other segment aims at its final heading.
+     */
+    private double commandHeading(Target target, double xInches, double yInches) {
+        if (!target.turnWhileMoving) {
+            return target.headingRadians;
+        }
+        double dx = target.xInches - target.startXInches;
+        double dy = target.yInches - target.startYInches;
+        double length = Math.hypot(dx, dy);
+        double progress = 1.0;
+        if (length > 1.0e-6) {
+            double traveled = ((xInches - target.startXInches) * dx
+                    + (yInches - target.startYInches) * dy) / length;
+            progress = Range.clip(traveled / length, 0.0, 1.0);
+        }
+        return AngleUnit.normalizeRadians(
+                target.startHeadingRadians + target.headingDeltaRadians * progress);
+    }
+
     private boolean withinTolerance(Target target, double xInches, double yInches, double headingRadians) {
         double distance = Math.hypot(target.xInches - xInches, target.yInches - yInches);
         double headingError = AngleUnit.normalizeRadians(target.headingRadians - headingRadians);
@@ -296,7 +321,7 @@ public class Auto_1 extends OpMode {
             telemetry.addData("Target", "X %.1f Y %.1f H %.1f deg",
                     target.xInches,
                     target.yInches,
-                    Math.toDegrees(target.headingRadians));
+                    Math.toDegrees(headingGoalRadians));
             if (target.pauseSeconds > 0.0) {
                 telemetry.addData("Pause", "%.1f / %.1f s", pauseElapsedSeconds, target.pauseSeconds);
             }
@@ -312,30 +337,47 @@ public class Auto_1 extends OpMode {
     }
 
     /**
-     * One straight line, one turn, or one timed hold, chained from the end of
-     * the previous path. Distances are inches. Angles are degrees,
+     * One straight line, one line that also rotates the robot, one turn in
+     * place, or one timed hold, chained from the end of the previous path.
+     * Distances are inches. {@code travelDegrees} chooses the direction of
+     * travel. {@code turnDegrees} chooses how far the robot rotates. Both are
      * clockwise-positive. Pause time is seconds.
      */
     private static final class PathBuilder {
         private final List<Segment> segments = new ArrayList<>();
 
         /**
-         * One straight line. The robot does not turn. {@code clockwiseDegrees}
-         * is the direction of travel from the current path heading: 0 is
-         * forward, 90 is right, and 180 is back. A later {@code yaw} changes
-         * the heading those angles are measured from.
+         * Drive straight. The robot does not rotate. {@code travelDegrees} is
+         * the direction of travel from the current path heading: 0 is forward,
+         * 90 is right, and 180 is back. A later {@code turn} changes the
+         * heading those angles are measured from.
          */
-        PathBuilder linear(double inches, double clockwiseDegrees) {
-            segments.add(Segment.linear(inches, clockwiseDegrees));
+        PathBuilder linear(double inches, double travelDegrees) {
+            segments.add(Segment.linear(inches, travelDegrees));
             return this;
         }
 
         /**
-         * Turn in place. Positive is clockwise. The turn takes the short way,
-         * so keep this inside 180 degrees.
+         * Drive a straight vector and rotate at the same time. {@code travelDegrees}
+         * is the direction of travel from the heading at the start of this
+         * segment, so the field path stays straight. {@code turnDegrees} is how
+         * far the robot rotates, positive clockwise, spread across the distance:
+         * none at the start, all of it at the end.
          */
-        PathBuilder yaw(double clockwiseDegrees) {
-            segments.add(Segment.yaw(clockwiseDegrees));
+        PathBuilder linear(double inches, double travelDegrees, double turnDegrees) {
+            if (turnDegrees == 0.0) {
+                return linear(inches, travelDegrees);
+            }
+            segments.add(Segment.move(inches, travelDegrees, turnDegrees));
+            return this;
+        }
+
+        /**
+         * Rotate in place. {@code turnDegrees} is positive clockwise. The turn
+         * takes the short way, so keep this inside 180 degrees.
+         */
+        PathBuilder turn(double turnDegrees) {
+            segments.add(Segment.turn(turnDegrees));
             return this;
         }
 
@@ -355,56 +397,86 @@ public class Auto_1 extends OpMode {
             double headingRadians = 0.0;
             List<Target> targets = new ArrayList<>();
             for (Segment segment : segments) {
-                if (segment.kind == Segment.Kind.LINEAR) {
-                    // Travel angle is clockwise from the path heading. 0 is forward
-                    // and 90 is right. Path heading is Pinpoint heading: 0 faces +X,
-                    // positive is CCW. Right is clockwise from forward, so its field
-                    // vector is (sin(heading), -cos(heading)).
-                    double travel = Math.toRadians(segment.directionDegrees);
-                    double forwardInches = segment.distanceInches * Math.cos(travel);
-                    double rightInches = segment.distanceInches * Math.sin(travel);
-                    double cosine = Math.cos(headingRadians);
-                    double sine = Math.sin(headingRadians);
-                    xInches += forwardInches * cosine + rightInches * sine;
-                    yInches += forwardInches * sine - rightInches * cosine;
-                } else if (segment.kind == Segment.Kind.YAW) {
+                double startX = xInches;
+                double startY = yInches;
+                double startHeading = headingRadians;
+                double headingDelta = 0.0;
+                if (segment.kind == Segment.Kind.LINEAR || segment.kind == Segment.Kind.MOVE) {
+                    double[] delta = fieldDelta(segment, headingRadians);
+                    xInches += delta[0];
+                    yInches += delta[1];
+                }
+                if (segment.kind == Segment.Kind.YAW || segment.kind == Segment.Kind.MOVE) {
                     // Drive yaw is clockwise-positive. Pinpoint heading is CCW-positive.
-                    headingRadians = AngleUnit.normalizeRadians(
-                            headingRadians - Math.toRadians(segment.yawDegrees));
+                    headingDelta = -Math.toRadians(segment.turnDegrees);
+                    headingRadians = AngleUnit.normalizeRadians(headingRadians + headingDelta);
                 }
                 targets.add(new Target(
-                        segment.description(), xInches, yInches, headingRadians, segment.pauseSeconds));
+                        segment.description(),
+                        startX,
+                        startY,
+                        startHeading,
+                        xInches,
+                        yInches,
+                        headingRadians,
+                        headingDelta,
+                        segment.kind == Segment.Kind.MOVE,
+                        segment.pauseSeconds));
             }
             return targets;
+        }
+
+        /**
+         * Travel angle is clockwise from the path heading. 0 is forward and 90
+         * is right. Path heading is Pinpoint heading: 0 faces +X, positive is
+         * CCW. Right is clockwise from forward, so its field vector is
+         * (sin(heading), -cos(heading)). Returns the Pinpoint X and Y change.
+         */
+        private double[] fieldDelta(Segment segment, double headingRadians) {
+            double travel = Math.toRadians(segment.travelDegrees);
+            double forwardInches = segment.distanceInches * Math.cos(travel);
+            double rightInches = segment.distanceInches * Math.sin(travel);
+            double cosine = Math.cos(headingRadians);
+            double sine = Math.sin(headingRadians);
+            return new double[] {
+                    forwardInches * cosine + rightInches * sine,
+                    forwardInches * sine - rightInches * cosine
+            };
         }
     }
 
     private static final class Segment {
-        enum Kind { LINEAR, YAW, PAUSE }
+        enum Kind { LINEAR, MOVE, YAW, PAUSE }
 
         final Kind kind;
         final double distanceInches;
-        final double directionDegrees;
-        final double yawDegrees;
+        /** Direction of travel, clockwise from the heading at the start of the segment. */
+        final double travelDegrees;
+        /** How far the robot rotates, positive clockwise. Zero when the heading is held. */
+        final double turnDegrees;
         final double pauseSeconds;
 
-        static Segment linear(double inches, double clockwiseDegrees) {
-            return new Segment(Kind.LINEAR, inches, clockwiseDegrees, 0.0, 0.0);
+        static Segment linear(double inches, double travelDegrees) {
+            return new Segment(Kind.LINEAR, inches, travelDegrees, 0.0, 0.0);
         }
 
-        static Segment yaw(double clockwiseDegrees) {
-            return new Segment(Kind.YAW, 0.0, 0.0, clockwiseDegrees, 0.0);
+        static Segment move(double inches, double travelDegrees, double turnDegrees) {
+            return new Segment(Kind.MOVE, inches, travelDegrees, turnDegrees, 0.0);
+        }
+
+        static Segment turn(double turnDegrees) {
+            return new Segment(Kind.YAW, 0.0, 0.0, turnDegrees, 0.0);
         }
 
         static Segment pause(double seconds) {
             return new Segment(Kind.PAUSE, 0.0, 0.0, 0.0, Math.max(0.0, seconds));
         }
 
-        private Segment(Kind kind, double distanceInches, double directionDegrees, double yawDegrees, double pauseSeconds) {
+        private Segment(Kind kind, double distanceInches, double travelDegrees, double turnDegrees, double pauseSeconds) {
             this.kind = kind;
             this.distanceInches = distanceInches;
-            this.directionDegrees = directionDegrees;
-            this.yawDegrees = yawDegrees;
+            this.travelDegrees = travelDegrees;
+            this.turnDegrees = turnDegrees;
             this.pauseSeconds = pauseSeconds;
         }
 
@@ -413,27 +485,53 @@ public class Auto_1 extends OpMode {
                 return String.format("pause %.1f s", pauseSeconds);
             }
             if (kind == Kind.YAW) {
-                String direction = yawDegrees >= 0.0 ? "CW" : "CCW";
-                return String.format("yaw %.1f deg %s", Math.abs(yawDegrees), direction);
+                String direction = turnDegrees >= 0.0 ? "CW" : "CCW";
+                return String.format("turn %.1f deg %s", Math.abs(turnDegrees), direction);
             }
-            String direction = directionDegrees >= 0.0 ? "CW" : "CCW";
-            return String.format("linear %.1f in at %.1f deg %s",
-                    distanceInches, Math.abs(directionDegrees), direction);
+            String direction = travelDegrees >= 0.0 ? "CW" : "CCW";
+            if (kind == Kind.MOVE) {
+                String turn = turnDegrees >= 0.0 ? "CW" : "CCW";
+                return String.format("travel %.1f in at %.1f deg %s, turn %.1f deg %s",
+                        distanceInches, Math.abs(travelDegrees), direction,
+                        Math.abs(turnDegrees), turn);
+            }
+            return String.format("travel %.1f in at %.1f deg %s",
+                    distanceInches, Math.abs(travelDegrees), direction);
         }
     }
 
     private static final class Target {
         final String description;
+        final double startXInches;
+        final double startYInches;
+        final double startHeadingRadians;
         final double xInches;
         final double yInches;
         final double headingRadians;
+        /** Signed Pinpoint heading change, counter-clockwise, not wrapped. */
+        final double headingDeltaRadians;
+        final boolean turnWhileMoving;
         final double pauseSeconds;
 
-        Target(String description, double xInches, double yInches, double headingRadians, double pauseSeconds) {
+        Target(String description,
+               double startXInches,
+               double startYInches,
+               double startHeadingRadians,
+               double xInches,
+               double yInches,
+               double headingRadians,
+               double headingDeltaRadians,
+               boolean turnWhileMoving,
+               double pauseSeconds) {
             this.description = description;
+            this.startXInches = startXInches;
+            this.startYInches = startYInches;
+            this.startHeadingRadians = startHeadingRadians;
             this.xInches = xInches;
             this.yInches = yInches;
             this.headingRadians = headingRadians;
+            this.headingDeltaRadians = headingDeltaRadians;
+            this.turnWhileMoving = turnWhileMoving;
             this.pauseSeconds = pauseSeconds;
         }
     }
