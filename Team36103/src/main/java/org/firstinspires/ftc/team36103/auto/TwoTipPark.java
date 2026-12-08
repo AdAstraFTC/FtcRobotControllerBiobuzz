@@ -21,7 +21,8 @@ import java.util.List;
  * rotates the robot across the distance. {@code turn} rotates in place.
  * {@code pause} holds the pose where the previous path ended. {@code intake}
  * runs {@link Hardware#runIntake} from that point through the rest of the
- * route. The next path starts where the previous one ended.</p>
+ * route. {@code shoot} fires one catapult shot and waits for the up stroke
+ * and the return. The next path starts where the previous one ended.</p>
  *
  * <p>Constructs {@link Hardware} only. Hardware already owns the drive motors
  * and the Pinpoint. Leave Pedro's {@code Follower} out of this OpMode.</p>
@@ -50,7 +51,7 @@ public class TwoTipPark extends OpMode {
     public static double SLOW_DOWN_INCHES = 24.0;
 
     /** Translation power floor outside the position tolerance, so friction does not stall the approach. */
-    public static double MIN_POWER = 0.12;
+    public static double MIN_POWER = 0.40;
 
     /** Heading correction in power per radian. The command is clockwise-positive, matching {@link Hardware#driveFieldCentric}. */
     public static double YAW_GAIN = 1.5;
@@ -59,7 +60,7 @@ public class TwoTipPark extends OpMode {
     public static double MAX_YAW_POWER = 1.0;
 
     /** Heading power floor outside the heading tolerance. */
-    public static double MIN_YAW_POWER = 0.10;
+    public static double MIN_YAW_POWER = 0.30;
 
     /** Stop translating when the planar error is inside this radius, in inches. */
     public static double POSITION_TOLERANCE_INCHES = 1.0;
@@ -79,17 +80,21 @@ public class TwoTipPark extends OpMode {
     private double headingGoalRadians;
     private boolean holding;
     private boolean pausing;
+    private boolean shooting;
     private boolean calibrating;
     /** Intake command latched by an {@code intake} step. It stays until the next one. */
     private boolean intakeIn;
     private boolean intakeOut;
+    /** Segment index whose catapult shot has been requested. -1 until then. */
+    private int shotSegment = -1;
 
     /**
      * Stack the autonomous here. Each call adds one path, in order.
      *
-     * <p>{@code intake(true, false).linear(24, 0).pause(1.0).intake(false, false)}
-     * collects while driving forward 24 in and during the 1 second hold, then
-     * stops the intake. {@code turn(90).linear(24, 45)} turns 90 degrees
+     * <p>{@code intake(true, false).linear(24, 0).intake(false, false).shoot(false, false, false, true)}
+     * collects through a 24 in line, stops the intake, then fires a 1-ball shot.
+     * {@code shoot} arguments are 4-ball, 3-ball, 2-ball, 1-ball, and the first
+     * true wins. {@code turn(90).linear(24, 45)} turns 90 degrees
      * clockwise in place, then drives 24 in at 45 degrees to the robot's right
      * without rotating. {@code linear(24, 0, 90)} drives forward 24 in and
      * rotates 90 degrees clockwise across that distance. A turn takes the
@@ -103,11 +108,14 @@ public class TwoTipPark extends OpMode {
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
-                .pause(2.0)
-                .linear(23,0)
-                .linear(120,108,90)
-                .pause(4.0)
-                .linear(34,-95, 90)
+//                .shoot(true, false, false, false)
+                .pause(0.5)
+                .linear(6.0,0.0,-90)
+                .linear(6.0,-90,0.0)
+//                .intake(true, false)
+                .linear(46,0.0, 0.0)
+//                .intake(false, false)
+                .linear(120, 100,-90)
                 ;
     }
 
@@ -133,11 +141,13 @@ public class TwoTipPark extends OpMode {
         if (!hardware.isPinpointReady()) {
             hardware.stopDrive();
             hardware.runIntake(false, false);
+            hardware.runCatapult(false, false, false, false, false);
             axial = 0.0;
             lateral = 0.0;
             yaw = 0.0;
             holding = false;
             pausing = false;
+            shooting = false;
             calibrating = true;
             telemetry.addLine("Pinpoint is still calibrating. Holding still.");
             addTelemetry(targets);
@@ -160,6 +170,8 @@ public class TwoTipPark extends OpMode {
             pausing = false;
             hardware.stopDrive();
             hardware.runIntake(false, false);
+            hardware.runCatapult(false, false, false, false, false);
+            shooting = false;
             addTelemetry(targets);
             telemetry.update();
             return;
@@ -177,7 +189,22 @@ public class TwoTipPark extends OpMode {
         pausing = target.pauseSeconds > 0.0
                 && pauseSegment == segmentIndex
                 && pauseElapsedSeconds < target.pauseSeconds;
-        holding = segmentIndex == targets.size() - 1 && onTarget && !pausing;
+        boolean shotRequested = target.commandShoot && (onTarget || shotSegment == segmentIndex);
+        if (shotRequested) {
+            hardware.runCatapult(target.shoot4, target.shoot3, target.shoot2, target.shoot1, false);
+            if (onTarget) {
+                shotSegment = segmentIndex;
+            }
+        } else {
+            hardware.runCatapult(false, false, false, false, false);
+        }
+        boolean shotStarted = target.commandShoot && shotSegment == segmentIndex;
+        shooting = shotStarted && hardware.isCatapultRunning();
+        boolean shotDone = shotStarted && !shooting;
+        holding = !pausing && !shooting
+                && segmentIndex == targets.size() - 1
+                && (onTarget || shotDone)
+                && !(target.commandShoot && !shotStarted);
 
         if (distance > POSITION_TOLERANCE_INCHES) {
             double slowDown = Math.max(SLOW_DOWN_INCHES, 0.1);
@@ -198,7 +225,7 @@ public class TwoTipPark extends OpMode {
             }
         }
 
-        if (holding) {
+        if (holding || shotStarted) {
             hardware.stopDrive();
         } else {
             hardware.driveFieldCentric(axial, lateral, yaw);
@@ -214,6 +241,7 @@ public class TwoTipPark extends OpMode {
         if (hardware != null) {
             hardware.stopDrive();
             hardware.stopIntake();
+            hardware.stopCatapult();
         }
     }
 
@@ -224,6 +252,7 @@ public class TwoTipPark extends OpMode {
             pauseElapsedSeconds = 0.0;
             intakeIn = false;
             intakeOut = false;
+            shotSegment = -1;
             return null;
         }
         if (segmentIndex < 0 || segmentIndex >= targets.size()) {
@@ -250,11 +279,16 @@ public class TwoTipPark extends OpMode {
 
     /**
      * A motion segment is finished inside the tolerances. A pause is finished
-     * only after it has also held for its full time. The clock starts the first
-     * time the pose is inside the tolerances and keeps running if the robot
-     * drifts, so pinpoint noise cannot restart the wait.
+     * only after it has also held for its full time. A shot is finished after
+     * its stroke and return, even if the catapult shoves the pose outside the
+     * tolerance. The pause clock starts the first time the pose is inside the
+     * tolerances and keeps running if the robot drifts, so pinpoint noise
+     * cannot restart the wait.
      */
     private boolean finishedSegment(Target target, double xInches, double yInches, double headingRadians) {
+        if (target.commandShoot) {
+            return shotSegment == segmentIndex && !hardware.isCatapultRunning();
+        }
         if (!withinTolerance(target, xInches, yInches, headingRadians)) {
             return false;
         }
@@ -342,7 +376,11 @@ public class TwoTipPark extends OpMode {
                 telemetry.addData("Pause", "%.1f / %.1f s", pauseElapsedSeconds, target.pauseSeconds);
             }
         }
-        String state = calibrating ? "CALIBRATING" : holding ? "HOLDING" : pausing ? "PAUSING" : "DRIVING";
+        String state = calibrating ? "CALIBRATING"
+                : holding ? "HOLDING"
+                : pausing ? "PAUSING"
+                : shooting ? "SHOOTING"
+                : "DRIVING";
         telemetry.addData("State", state);
         telemetry.addData("Pose (in)", "X %.2f Y %.2f H %.1f deg",
                 hardware.getX(DistanceUnit.INCH),
@@ -351,13 +389,14 @@ public class TwoTipPark extends OpMode {
         telemetry.addData("Command", "axial %.2f lateral %.2f yaw %.2f", axial, lateral, yaw);
         String intake = calibrating ? "off" : intakeOut ? "out" : intakeIn ? "in" : "off";
         telemetry.addData("Intake", intake);
+        hardware.addMechanismTelemetry(telemetry);
         hardware.addDriveTelemetry(telemetry);
     }
 
     /**
      * One straight line, one line that also rotates the robot, one turn in
-     * place, one timed hold, or one intake command, chained from the end of
-     * the previous path.
+     * place, one timed hold, one intake command, or one catapult shot, chained
+     * from the end of the previous path.
      * Distances are inches. {@code travelDegrees} chooses the direction of
      * travel. {@code turnDegrees} chooses how far the robot rotates. Both are
      * clockwise-positive. Pause time is seconds.
@@ -420,6 +459,17 @@ public class TwoTipPark extends OpMode {
             return this;
         }
 
+        /**
+         * Fire one shot at this pose, then continue. Arguments are 4-ball,
+         * 3-ball, 2-ball, and 1-ball. The first true wins, matching
+         * {@link Hardware#runCatapult}. The route waits until the up stroke
+         * and the return finish. The drive stays stopped for that shot.
+         */
+        PathBuilder shoot(boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1) {
+            segments.add(Segment.shoot(shoot4, shoot3, shoot2, shoot1));
+            return this;
+        }
+
         List<Target> resolve() {
             double xInches = 0.0;
             double yInches = 0.0;
@@ -453,7 +503,12 @@ public class TwoTipPark extends OpMode {
                         segment.pauseSeconds,
                         segment.kind == Segment.Kind.INTAKE,
                         segment.intakeIn,
-                        segment.intakeOut));
+                        segment.intakeOut,
+                        segment.kind == Segment.Kind.SHOOT,
+                        segment.shoot4,
+                        segment.shoot3,
+                        segment.shoot2,
+                        segment.shoot1));
             }
             return targets;
         }
@@ -478,7 +533,7 @@ public class TwoTipPark extends OpMode {
     }
 
     private static final class Segment {
-        enum Kind { LINEAR, MOVE, YAW, PAUSE, INTAKE }
+        enum Kind { LINEAR, MOVE, YAW, PAUSE, INTAKE, SHOOT }
 
         final Kind kind;
         final double distanceInches;
@@ -489,29 +544,45 @@ public class TwoTipPark extends OpMode {
         final double pauseSeconds;
         final boolean intakeIn;
         final boolean intakeOut;
+        final boolean shoot4;
+        final boolean shoot3;
+        final boolean shoot2;
+        final boolean shoot1;
 
         static Segment linear(double inches, double travelDegrees) {
-            return new Segment(Kind.LINEAR, inches, travelDegrees, 0.0, 0.0, false, false);
+            return motion(Kind.LINEAR, inches, travelDegrees, 0.0, 0.0);
         }
 
         static Segment move(double inches, double travelDegrees, double turnDegrees) {
-            return new Segment(Kind.MOVE, inches, travelDegrees, turnDegrees, 0.0, false, false);
+            return motion(Kind.MOVE, inches, travelDegrees, turnDegrees, 0.0);
         }
 
         static Segment turn(double turnDegrees) {
-            return new Segment(Kind.YAW, 0.0, 0.0, turnDegrees, 0.0, false, false);
+            return motion(Kind.YAW, 0.0, 0.0, turnDegrees, 0.0);
         }
 
         static Segment pause(double seconds) {
-            return new Segment(Kind.PAUSE, 0.0, 0.0, 0.0, Math.max(0.0, seconds), false, false);
+            return motion(Kind.PAUSE, 0.0, 0.0, 0.0, Math.max(0.0, seconds));
+        }
+
+        private static Segment motion(Kind kind, double inches, double travelDegrees, double turnDegrees, double pauseSeconds) {
+            return new Segment(kind, inches, travelDegrees, turnDegrees, pauseSeconds,
+                    false, false, false, false, false, false);
         }
 
         static Segment intake(boolean intakeIn, boolean intakeOut) {
-            return new Segment(Kind.INTAKE, 0.0, 0.0, 0.0, 0.0, intakeIn, intakeOut);
+            return new Segment(Kind.INTAKE, 0.0, 0.0, 0.0, 0.0,
+                    intakeIn, intakeOut, false, false, false, false);
+        }
+
+        static Segment shoot(boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1) {
+            return new Segment(Kind.SHOOT, 0.0, 0.0, 0.0, 0.0,
+                    false, false, shoot4, shoot3, shoot2, shoot1);
         }
 
         private Segment(Kind kind, double distanceInches, double travelDegrees, double turnDegrees,
-                        double pauseSeconds, boolean intakeIn, boolean intakeOut) {
+                        double pauseSeconds, boolean intakeIn, boolean intakeOut,
+                        boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1) {
             this.kind = kind;
             this.distanceInches = distanceInches;
             this.travelDegrees = travelDegrees;
@@ -519,11 +590,30 @@ public class TwoTipPark extends OpMode {
             this.pauseSeconds = pauseSeconds;
             this.intakeIn = intakeIn;
             this.intakeOut = intakeOut;
+            this.shoot4 = shoot4;
+            this.shoot3 = shoot3;
+            this.shoot2 = shoot2;
+            this.shoot1 = shoot1;
         }
 
         String description() {
             if (kind == Kind.INTAKE) {
                 return intakeOut ? "intake out" : intakeIn ? "intake in" : "intake off";
+            }
+            if (kind == Kind.SHOOT) {
+                if (shoot4) {
+                    return "shoot 4";
+                }
+                if (shoot3) {
+                    return "shoot 3";
+                }
+                if (shoot2) {
+                    return "shoot 2";
+                }
+                if (shoot1) {
+                    return "shoot 1";
+                }
+                return "shoot";
             }
             if (kind == Kind.PAUSE) {
                 return String.format("pause %.1f s", pauseSeconds);
@@ -559,6 +649,11 @@ public class TwoTipPark extends OpMode {
         final boolean commandIntake;
         final boolean intakeIn;
         final boolean intakeOut;
+        final boolean commandShoot;
+        final boolean shoot4;
+        final boolean shoot3;
+        final boolean shoot2;
+        final boolean shoot1;
 
         Target(String description,
                double startXInches,
@@ -572,7 +667,12 @@ public class TwoTipPark extends OpMode {
                double pauseSeconds,
                boolean commandIntake,
                boolean intakeIn,
-               boolean intakeOut) {
+               boolean intakeOut,
+               boolean commandShoot,
+               boolean shoot4,
+               boolean shoot3,
+               boolean shoot2,
+               boolean shoot1) {
             this.description = description;
             this.startXInches = startXInches;
             this.startYInches = startYInches;
@@ -586,6 +686,11 @@ public class TwoTipPark extends OpMode {
             this.commandIntake = commandIntake;
             this.intakeIn = intakeIn;
             this.intakeOut = intakeOut;
+            this.commandShoot = commandShoot;
+            this.shoot4 = shoot4;
+            this.shoot3 = shoot3;
+            this.shoot2 = shoot2;
+            this.shoot1 = shoot1;
         }
     }
 }
