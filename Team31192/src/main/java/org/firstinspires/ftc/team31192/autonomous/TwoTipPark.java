@@ -104,11 +104,19 @@ public class TwoTipPark extends OpMode {
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
+                // Shoot preloaded POLLEN (TIP 1)
                 .pause(2.0)
+                // Intake from GARDEN
                 .linear(23,0)
+                // Move to left FLOWER
                 .linear(120,108,90)
+                // Shoot POLLEN & intake from FLOWER (TIP 2)
                 .pause(4.0)
-                .linear(34,-95, 90)
+                .linear(83,204,-90)
+                .pause(2.0)
+                .linear(48,-128,-180)
+                .pause(4.0)
+                .linear(90,-108,0)
                 ;
     }
 
