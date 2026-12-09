@@ -11,11 +11,12 @@ import org.firstinspires.ftc.team31192.Hardware;
  * Gamepad 1 drives. Gamepad 2 runs the intake and the launcher.
  *
  * <p>Left trigger collects and left bumper ejects. Collect wins.
- * Right trigger spins the flywheel at the set power and right bumper kicks.
+ * Right trigger spins the flywheel at the set power. Right bumper kicks, and waits
+ * if the wheel is below speed.
  * D-pad right adds 0.01 flywheel power and d-pad left subtracts 0.01.
  * Gamepad 2 changes power. It starts at 0.57.
- * Y sets nectar and A sets pollen. Nectar wins.
- * D-pad up extends the ramp and d-pad down retracts it. Extend wins.</p>
+ * D-pad up extends the ramp and d-pad down retracts it. Extend wins.
+ * Right stick x aims the turret. Right is clockwise. Release holds.</p>
  */
 @TeleOp(name = "FieldCentric", group = "TeleOp")
 public class FieldCentric extends OpMode {
@@ -57,8 +58,8 @@ public class FieldCentric extends OpMode {
         hardware.runIntake(gamepad2.left_trigger > 0.5, gamepad2.left_bumper);
         hardware.runFlywheel(gamepad2.right_trigger > 0.5, powerHundredths / 100.0);
         hardware.runKicker(gamepad2.right_bumper);
-        hardware.runLauncherSpine(gamepad2.y, gamepad2.a);
         hardware.runRamp(gamepad2.dpad_up, gamepad2.dpad_down);
+        hardware.runLauncher(gamepad2.right_stick_x);
 
         hardware.addDriveTelemetry(telemetry);
         hardware.addIntakeTelemetry(telemetry);
@@ -67,9 +68,10 @@ public class FieldCentric extends OpMode {
         telemetry.addData("Flywheel set", "%.2f", powerHundredths / 100.0);
         telemetry.addLine("Driver  left stick drive, right stick turn");
         telemetry.addLine("Intake  LT collect, LB eject");
-        telemetry.addLine("Launch  RT flywheel, RB kick, Y nectar, A pollen");
+        telemetry.addLine("Launch  RT flywheel, RB kick at speed");
         telemetry.addLine("Power   dpad right +0.01, dpad left -0.01");
         telemetry.addLine("Ramp    dpad up extend, dpad down retract");
+        telemetry.addLine("Aim     right stick, right is clockwise");
         telemetry.update();
     }
 
@@ -88,6 +90,7 @@ public class FieldCentric extends OpMode {
             hardware.stopIntake();
             hardware.stopKicker();
             hardware.stopFlywheel();
+            hardware.stopLauncher();
         }
     }
 }

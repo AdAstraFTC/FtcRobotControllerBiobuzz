@@ -6,10 +6,10 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.team31192.Hardware;
 
 /**
- * Stationary pollen flywheel test. Record the set power that scores from each square.
+ * Stationary flywheel test. Record the set power that scores from each square.
  *
  * <p>A toggles the flywheel on and off at the set power. D-pad up adds 0.01 and
- * D-pad down subtracts 0.01. The spine stays at pollen. Either gamepad works.
+ * D-pad down subtracts 0.01. Either gamepad works.
  * The same controls work before START.</p>
  */
 @TeleOp(name = "Launcher Test", group = "Test")
@@ -28,7 +28,6 @@ public class LauncherTest extends OpMode {
     @Override
     public void init() {
         hardware = new Hardware(hardwareMap);
-        hardware.setLauncherSpinePosition(Hardware.SPINE_POLLEN_POSITION);
         hardware.stopFlywheel();
     }
 
@@ -47,6 +46,7 @@ public class LauncherTest extends OpMode {
     @Override
     public void stop() {
         hardware.stopFlywheel();
+        hardware.stopLauncher();
     }
 
     private void readControls() {
@@ -67,7 +67,6 @@ public class LauncherTest extends OpMode {
         downHeld = down;
         toggleHeld = toggle;
 
-        hardware.setLauncherSpinePosition(Hardware.SPINE_POLLEN_POSITION);
         if (flywheelOn) {
             hardware.setFlywheelPower(powerHundredths / 100.0);
         } else {
@@ -87,7 +86,6 @@ public class LauncherTest extends OpMode {
     private void addTestTelemetry() {
         telemetry.addData("Flywheel", flywheelOn ? "ON" : "OFF");
         telemetry.addData("Set power", "%.2f", powerHundredths / 100.0);
-        telemetry.addData("Spine", "pollen %.2f", Hardware.SPINE_POLLEN_POSITION);
         telemetry.addLine("A toggles flywheel. D-pad up/down changes power by 0.01.");
         telemetry.update();
     }

@@ -210,6 +210,7 @@ public class FarWaitPark extends OpMode {
     public void stop() {
         if (hardware != null) {
             hardware.stopDrive();
+            hardware.stopLauncher();
         }
     }
 

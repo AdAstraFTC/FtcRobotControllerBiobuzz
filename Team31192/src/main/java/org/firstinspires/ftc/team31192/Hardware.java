@@ -1,6 +1,6 @@
 /* Team 31192 robot hardware.
  *
- * Drive, intake, kicker, flywheel, launcher spine, ramp, and Pinpoint.
+ * Drive, intake, kicker, flywheel, launcher, ramp, and Pinpoint.
  * Device names must match the Driver Station configuration.
  */
 
@@ -12,7 +12,9 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.GoBildaOdometryPods;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -31,9 +33,20 @@ public class Hardware {
     private DcMotor backRightDrive = null;
     private DcMotor intakeMotor = null;
     private CRServo kicker = null;
-    private DcMotor flywheelMotor = null;
-    private Servo launcherSpine = null;
+    private DcMotorEx flywheelMotor = null;
+    private boolean flywheelClosedLoop = false;
+    private double flywheelCommandedPower = 0.0;
+    private double flywheelTargetTicksPerSec = 0.0;
+    /** True after measured speed has held the feed fraction. */
+    private boolean flywheelAtSpeed = false;
+    /** Reset whenever speed is below the feed fraction, so the next ball waits for a settled wheel. */
+    private final ElapsedTime flywheelAtSpeedTimer = new ElapsedTime();
+    private DcMotorEx launcherMotor = null;
     private Servo rampServo = null;
+    private boolean launcherGoalSet = false;
+    private double launcherGoalDegrees = 0.0;
+    /** True while the turret is in RUN_TO_POSITION, including the hold after a jog. */
+    private boolean launcherHolding = true;
     private GoBildaPinpointDriver pinpoint = null;
 
     /* =====================================================
@@ -50,21 +63,62 @@ public class Hardware {
     public static final String INTAKE_NAME = "intakeMotor";
     public static final String KICKER_NAME = "kickerServo";
     public static final String FLYWHEEL_NAME = "flywheelMotor";
-    public static final String LAUNCHER_SPINE_NAME = "launcherSpine";
+    public static final String LAUNCHER_NAME = "launcherMotor";
     public static final String RAMP_SERVO_NAME = "rampServo";
     public static final String PINPOINT_NAME = "pinpoint";
 
     public static final DcMotor.Direction INTAKE_DIRECTION = DcMotor.Direction.REVERSE;
     public static final CRServo.Direction KICKER_DIRECTION = CRServo.Direction.FORWARD;
     public static final DcMotor.Direction FLYWHEEL_DIRECTION = DcMotor.Direction.REVERSE;
+    public static final DcMotor.Direction LAUNCHER_DIRECTION = DcMotor.Direction.REVERSE;
 
     /** Match power while the operator holds the matching control. */
     public static final double INTAKE_POWER = 1.0;
     public static final double KICKER_POWER = 1.0;
-    /** Open-loop launch power. Launcher Test starts here and steps by 0.01. */
+    /**
+     * 5203-series 6000 RPM. The encoder reports 28 counts per output revolution.
+     * Power 1.0 is 6000 RPM. Power 0 keeps the velocity loop on and holds stopped.
+     */
+    public static final double FLYWHEEL_RPM = 6000.0;
+    public static final double FLYWHEEL_TICKS_PER_REV = 28.0;
+    public static final double FLYWHEEL_MAX_TICKS_PER_SEC =
+            FLYWHEEL_RPM / 60.0 * FLYWHEEL_TICKS_PER_REV;
+    /** Launch power as a fraction of {@link #FLYWHEEL_RPM}. Launcher Test starts here and steps by 0.01. */
     public static final double FLYWHEEL_POWER = 0.5;
-    public static final double SPINE_POLLEN_POSITION = 0.5;
-    public static final double SPINE_NECTAR_POSITION = 0.0;
+    /** Feed only while measured speed is at least this fraction of the target. */
+    public static final double FLYWHEEL_FEED_FRACTION = 0.97;
+    /**
+     * After any dip below {@link #FLYWHEEL_FEED_FRACTION}, keep the kicker off
+     * until speed has stayed up for this long. Raise it if the next ball is still short.
+     */
+    public static final double FLYWHEEL_RECOVER_SECONDS = 0.20;
+    /** Hub motor command at full power. Feedforward is this divided by max ticks per second. */
+    private static final double FLYWHEEL_FULL_POWER_COUNTS = 32767.0;
+    /**
+     * One hand-fed ball drops the wheel about 100 ticks per second.
+     * P applies this much extra power at that dip. F/10 left the dip in place.
+     * The old P, near 0.18 power at this dip, slammed the wheel.
+     * Raise the power if the speed stays low. Lower it if the wheel surges.
+     */
+    public static final double FLYWHEEL_BALL_DIP_TICKS = 100.0;
+    public static final double FLYWHEEL_BALL_DIP_POWER = 0.10;
+    public static final double FLYWHEEL_F = FLYWHEEL_FULL_POWER_COUNTS / FLYWHEEL_MAX_TICKS_PER_SEC;
+    public static final double FLYWHEEL_P =
+            FLYWHEEL_BALL_DIP_POWER * FLYWHEEL_FULL_POWER_COUNTS / FLYWHEEL_BALL_DIP_TICKS;
+    public static final double FLYWHEEL_I = FLYWHEEL_P / 10.0;
+    public static final double FLYWHEEL_D = 0.0;
+    /**
+     * 5203-series 435 RPM reports 384.5 counts per motor-shaft revolution.
+     * The 2.75:1 turret gear (SKU 3208-0004-0001) is after that encoder.
+     */
+    public static final double LAUNCHER_TICKS_PER_REV = 384.5 * 2.75;
+    public static final double LAUNCHER_TOLERANCE_DEGREES = 2.0;
+    /** Speed cap for aiming and for holding the turret when the stick is centered. */
+    public static final double MAX_AIM_POWER = 0.2;
+    /** Stick noise inside this does not jog the turret. */
+    public static final double LAUNCHER_STICK_DEADBAND = 0.05;
+    private static final int LAUNCHER_TOLERANCE_TICKS =
+            (int) Math.round(LAUNCHER_TOLERANCE_DEGREES / 360.0 * LAUNCHER_TICKS_PER_REV);
     public static final double RAMP_RETRACTED = 0.21;
     public static final double RAMP_EXTENDED = 1.0;
     public static final DcMotor.Direction FRONT_LEFT_DIRECTION = DcMotor.Direction.REVERSE;
@@ -103,7 +157,7 @@ public class Hardware {
         initIntakeMotor(hardwareMap);
         initKicker(hardwareMap);
         initFlywheelMotors(hardwareMap);
-        initLauncherSpine(hardwareMap);
+        initLauncherMotor(hardwareMap);
         initRampServo(hardwareMap);
         initPinpoint(hardwareMap);
     }
@@ -165,15 +219,32 @@ public class Hardware {
         kicker.setPower(0.0);
     }
     private void initFlywheelMotors (HardwareMap hardwareMap) {
-        flywheelMotor = hardwareMap.get(DcMotor.class, FLYWHEEL_NAME);
+        flywheelMotor = hardwareMap.get(DcMotorEx.class, FLYWHEEL_NAME);
         flywheelMotor.setDirection(FLYWHEEL_DIRECTION);
-        flywheelMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        flywheelMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        flywheelMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        // Hold stopped. A non-zero target with the encoder unplugged drives the motor hard.
+        flywheelMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        configureFlywheelVelocityPid();
+        flywheelClosedLoop = true;
+        flywheelMotor.setVelocity(0.0);
     }
 
-    private void initLauncherSpine (HardwareMap hardwareMap) {
-        launcherSpine = hardwareMap.get(Servo.class, LAUNCHER_SPINE_NAME);
-        launcherSpine.setPosition(SPINE_POLLEN_POSITION);
+    private void configureFlywheelVelocityPid() {
+        flywheelMotor.setVelocityPIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
+    }
+
+    /**
+     * Holds the angle the turret already has. The encoder stays where it is;
+     * forward is unknown until {@link #resetLauncherAngle()}.
+     */
+    private void initLauncherMotor(HardwareMap hardwareMap) {
+        launcherMotor = hardwareMap.get(DcMotorEx.class, LAUNCHER_NAME);
+        launcherMotor.setDirection(LAUNCHER_DIRECTION);
+        launcherMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        launcherMotor.setTargetPositionTolerance(LAUNCHER_TOLERANCE_TICKS);
+        launcherMotor.setTargetPosition(launcherMotor.getCurrentPosition());
+        launcherMotor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        launcherMotor.setPower(MAX_AIM_POWER);
     }
 
     private void initRampServo(HardwareMap hardwareMap) {
@@ -309,13 +380,48 @@ public class Hardware {
         setIntakePower(intakePower);
     }
 
-    /** Runs the kicker at {@link #KICKER_POWER} while held. */
+    /**
+     * Runs the kicker at {@link #KICKER_POWER} while held.
+     * While the flywheel is spinning, a dip below the feed speed stops the kicker
+     * immediately. The next ball waits until speed has held for
+     * {@link #FLYWHEEL_RECOVER_SECONDS}. The kicker still runs while the flywheel is off.
+     */
     public void runKicker(boolean kick) {
-        if (kick) {
+        if (kick && flywheelReadyToFeed()) {
             setKickerPower(KICKER_POWER);
         } else {
             setKickerPower(0.0);
         }
+    }
+
+    /**
+     * True when the flywheel is off, or measured speed has stayed at the feed
+     * fraction long enough for the next ball.
+     */
+    private boolean flywheelReadyToFeed() {
+        if (!flywheelClosedLoop || flywheelTargetTicksPerSec == 0.0) {
+            return true;
+        }
+        return flywheelAtSpeed;
+    }
+
+    /**
+     * Samples every flywheel command. Hand feeding never presses the kicker,
+     * so this cannot live inside {@link #runKicker(boolean)}.
+     */
+    private void updateFlywheelAtSpeed() {
+        if (!flywheelClosedLoop || flywheelTargetTicksPerSec == 0.0) {
+            flywheelAtSpeedTimer.reset();
+            flywheelAtSpeed = false;
+            return;
+        }
+        double ratio = flywheelMotor.getVelocity() / flywheelTargetTicksPerSec;
+        if (ratio < FLYWHEEL_FEED_FRACTION) {
+            flywheelAtSpeedTimer.reset();
+            flywheelAtSpeed = false;
+            return;
+        }
+        flywheelAtSpeed = flywheelAtSpeedTimer.seconds() >= FLYWHEEL_RECOVER_SECONDS;
     }
 
     public void stopIntake() {
@@ -326,17 +432,32 @@ public class Hardware {
         setKickerPower(0.0);
     }
 
-    public void setFlywheelPower(double power) {flywheelMotor.setPower(Range.clip(power, -1.0, 1.0));}
+    /**
+     * {@code power} is a fraction of {@link #FLYWHEEL_RPM}. The hub holds that
+     * speed. Power 0 commands zero ticks per second and holds the wheel stopped.
+     */
+    public void setFlywheelPower(double power) {
+        double clipped = Range.clip(power, -1.0, 1.0);
+        if (!flywheelClosedLoop) {
+            flywheelMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+            configureFlywheelVelocityPid();
+            flywheelClosedLoop = true;
+        }
+        flywheelCommandedPower = clipped;
+        flywheelTargetTicksPerSec = clipped * FLYWHEEL_MAX_TICKS_PER_SEC;
+        flywheelMotor.setVelocity(flywheelTargetTicksPerSec);
+        updateFlywheelAtSpeed();
+    }
 
     /**
-     * Spins the flywheel at {@link #FLYWHEEL_POWER} while held. Release coasts.
+     * Spins the flywheel at {@link #FLYWHEEL_POWER} while held. Release holds stopped.
      */
     public void runFlywheel(boolean launch) {
         runFlywheel(launch, FLYWHEEL_POWER);
     }
 
     /**
-     * Spins the flywheel at {@code power} while held. Release coasts.
+     * Spins the flywheel at {@code power} while held. Release holds stopped.
      */
     public void runFlywheel(boolean launch, double power) {
         if (launch) {
@@ -350,21 +471,6 @@ public class Hardware {
         setFlywheelPower(0.0);
     }
 
-    public void setLauncherSpinePosition(double position) {
-        launcherSpine.setPosition(Range.clip(position, 0.0, 1.0));
-    }
-
-    /**
-     * Nectar wins over pollen. Releasing both buttons leaves the servo at its last position.
-     */
-    public void runLauncherSpine(boolean nectar, boolean pollen) {
-        if (nectar) {
-            setLauncherSpinePosition(SPINE_NECTAR_POSITION);
-        } else if (pollen) {
-            setLauncherSpinePosition(SPINE_POLLEN_POSITION);
-        }
-    }
-
     public void setRampPosition(double position) {
         rampServo.setPosition(Range.clip(position, 0.0, 1.0));
     }
@@ -376,6 +482,112 @@ public class Hardware {
             setRampPosition(RAMP_RETRACTED);
         }
     }
+
+    /* =====================================================
+     * PUBLIC LAUNCHER AIM API
+     * ===================================================== */
+
+    /**
+     * Aims the turret at {@code degrees}. Clockwise is positive and 0 is forward.
+     * 360 is the same shot as 0. The hub target is the current ticks plus the
+     * short-way error, so a move across the seam does not unwind a full turn.
+     * The same angle leaves that tick target alone and still applies {@link #MAX_AIM_POWER}.
+     */
+    public void setLauncherAngle(double degrees) {
+        double goal = wrapLauncherDegrees(degrees);
+        if (!launcherGoalSet || launcherGoalDegrees != goal) {
+            int currentTicks = launcherMotor.getCurrentPosition();
+            double currentDegrees = ticksToLauncherDegrees(currentTicks);
+            double error = AngleUnit.normalizeDegrees(goal - currentDegrees);
+            int deltaTicks = (int) Math.round(error / 360.0 * LAUNCHER_TICKS_PER_REV);
+            launcherMotor.setTargetPosition(currentTicks + deltaTicks);
+            launcherMotor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+            launcherGoalSet = true;
+            launcherGoalDegrees = goal;
+        }
+        launcherHolding = true;
+        launcherMotor.setPower(MAX_AIM_POWER);
+    }
+
+    /**
+     * Jogs the turret from a stick. Positive is clockwise.
+     * {@code RUN_TO_POSITION} treats power as a speed cap, so a jog uses
+     * {@code RUN_WITHOUT_ENCODER}. Releasing the stick captures the current
+     * ticks once and holds them at {@link #MAX_AIM_POWER}. A centered stick
+     * does not pick a new target.
+     */
+    public void runLauncher(double stick) {
+        double power = Range.clip(stick, -1.0, 1.0);
+        if (Math.abs(power) < LAUNCHER_STICK_DEADBAND) {
+            if (!launcherHolding) {
+                holdLauncherHere();
+            }
+            return;
+        }
+        if (launcherHolding) {
+            launcherMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            launcherHolding = false;
+            launcherGoalSet = false;
+        }
+        launcherMotor.setPower(power * MAX_AIM_POWER);
+    }
+
+    private void holdLauncherHere() {
+        launcherMotor.setTargetPosition(launcherMotor.getCurrentPosition());
+        launcherMotor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        launcherMotor.setPower(MAX_AIM_POWER);
+        launcherHolding = true;
+    }
+
+    /** Measured turret angle in [0, 360). */
+    public double getLauncherAngle() {
+        return ticksToLauncherDegrees(launcherMotor.getCurrentPosition());
+    }
+
+    /**
+     * True when a goal is set and the wrapped degree error is within
+     * {@link #LAUNCHER_TOLERANCE_DEGREES}. 359° counts as on a 0° shot.
+     */
+    public boolean isLauncherAtAngle() {
+        if (!launcherGoalSet) {
+            return false;
+        }
+        double error = AngleUnit.normalizeDegrees(launcherGoalDegrees - getLauncherAngle());
+        return Math.abs(error) <= LAUNCHER_TOLERANCE_DEGREES;
+    }
+
+    /**
+     * Zeros the encoder. Call only while the turret is physically aimed forward.
+     */
+    public void resetLauncherAngle() {
+        launcherGoalSet = false;
+        launcherHolding = true;
+        launcherMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        launcherMotor.setTargetPosition(0);
+        launcherMotor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        launcherMotor.setPower(MAX_AIM_POWER);
+    }
+
+    public void stopLauncher() {
+        launcherMotor.setPower(0.0);
+    }
+
+    private static double ticksToLauncherDegrees(int ticks) {
+        return wrapLauncherDegrees(ticks * 360.0 / LAUNCHER_TICKS_PER_REV);
+    }
+
+    /** Folds degrees into [0, 360). 360 and -360 become 0. */
+    private static double wrapLauncherDegrees(double degrees) {
+        double wrapped = degrees % 360.0;
+        if (wrapped < 0.0) {
+            wrapped += 360.0;
+        }
+        if (wrapped >= 360.0) {
+            wrapped = 0.0;
+        }
+        return wrapped;
+    }
+
     /* =====================================================
      * PUBLIC ODOMETRY / PINPOINT API
      * ===================================================== */
@@ -456,9 +668,16 @@ public class Hardware {
     public void addIntakeTelemetry(org.firstinspires.ftc.robotcore.external.Telemetry telemetry) {
         telemetry.addData("Intake", "%.2f", intakeMotor.getPower());
         telemetry.addData("Kicker", "%.2f", kicker.getPower());
-        telemetry.addData("Flywheel", "%.2f", flywheelMotor.getPower());
-        telemetry.addData("Spine", "%.2f", launcherSpine.getPosition());
+        telemetry.addData("Flywheel", "%.2f", flywheelCommandedPower);
+        telemetry.addData("Flywheel vel", "%.0f / %.0f", flywheelMotor.getVelocity(), flywheelTargetTicksPerSec);
+        if (flywheelTargetTicksPerSec != 0.0) {
+            telemetry.addData("Feed", flywheelAtSpeed ? "READY" : "WAIT");
+        }
         telemetry.addData("Ramp", "%.2f", rampServo.getPosition());
+        telemetry.addData("Launcher", "%.1f", getLauncherAngle());
+        if (launcherGoalSet) {
+            telemetry.addData("Launcher goal", "%.1f", launcherGoalDegrees);
+        }
     }
 
     public void addDriveTelemetry(org.firstinspires.ftc.robotcore.external.Telemetry telemetry) {

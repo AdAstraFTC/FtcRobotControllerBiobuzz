@@ -209,6 +209,7 @@ public class CloseWaitPark extends OpMode {
     public void stop() {
         if (hardware != null) {
             hardware.stopDrive();
+            hardware.stopLauncher();
         }
     }
 

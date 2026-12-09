@@ -41,9 +41,9 @@ import java.util.List;
  * <p>Gains are starting values. Tune them from Panels on the field.</p>
  */
 @Configurable
-@Autonomous(name = "Two Tip Park", group = "Autonomous")
+@Autonomous(name = "Three Tip Park Solo", group = "Autonomous")
 @SuppressWarnings("unused") // Instantiated by the FTC SDK from the @Autonomous annotation.
-public class TwoTipPark extends OpMode {
+public class ThreeTipParkSolo extends OpMode {
 
     /** Cruise power while the target is farther than {@link #SLOW_DOWN_INCHES}. */
     public static double MAX_POWER = 1.0;
@@ -219,6 +219,7 @@ public class TwoTipPark extends OpMode {
     public void stop() {
         if (hardware != null) {
             hardware.stopDrive();
+            hardware.stopLauncher();
         }
     }
 
