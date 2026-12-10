@@ -22,7 +22,8 @@ import java.util.List;
  * {@code pause} holds the pose where the previous path ended. {@code intake}
  * runs {@link Hardware#runIntake} from that point through the rest of the
  * route. {@code shoot} fires one catapult shot and waits for the up stroke
- * and the return. The next path starts where the previous one ended.</p>
+ * and the return. {@code flower} sets the ramps and holds that position
+ * through the rest of the route. The next path starts where the previous one ended.</p>
  *
  * <p>Constructs {@link Hardware} only. Hardware already owns the drive motors
  * and the Pinpoint. Leave Pedro's {@code Follower} out of this OpMode.</p>
@@ -85,6 +86,10 @@ public class TwoTipPark extends OpMode {
     /** Intake command latched by an {@code intake} step. It stays until the next one. */
     private boolean intakeIn;
     private boolean intakeOut;
+    /** Flower command latched by a {@code flower} step. It stays until the next one. */
+    private boolean flowerUp;
+    private boolean flowerDown;
+    private boolean flowerMid;
     /** Segment index whose catapult shot has been requested. -1 until then. */
     private int shotSegment = -1;
 
@@ -102,6 +107,12 @@ public class TwoTipPark extends OpMode {
      * turns for a larger rotation. {@code pause} does not move the target. Its
      * clock starts once the robot is inside the tolerances, and the drive keeps
      * correcting until the time is up.</p>
+     *
+     * <p>{@code flower(true, false, false)} raises the ramps,
+     * {@code flower(false, true, false)} lowers them, and
+     * {@code flower(false, false, true)} sets nectar mid. The ramps hold
+     * that position until the next {@code flower} call. Down wins over up,
+     * and up wins over mid.</p>
      *
      * <p>This runs every loop. Read constants here, not the live pose, so a
      * Panels edit moves the targets without restarting the route.</p>
@@ -139,6 +150,7 @@ public class TwoTipPark extends OpMode {
             hardware.stopDrive();
             hardware.runIntake(false, false);
             hardware.runCatapult(false, false, false, false, false);
+            hardware.runFlowerRamp(flowerUp, flowerDown, flowerMid);
             axial = 0.0;
             lateral = 0.0;
             yaw = 0.0;
@@ -168,6 +180,7 @@ public class TwoTipPark extends OpMode {
             hardware.stopDrive();
             hardware.runIntake(false, false);
             hardware.runCatapult(false, false, false, false, false);
+            hardware.runFlowerRamp(flowerUp, flowerDown, flowerMid);
             shooting = false;
             addTelemetry(targets);
             telemetry.update();
@@ -228,6 +241,7 @@ public class TwoTipPark extends OpMode {
             hardware.driveFieldCentric(axial, lateral, yaw);
         }
         hardware.runIntake(intakeIn, intakeOut);
+        hardware.runFlowerRamp(flowerUp, flowerDown, flowerMid);
 
         addTelemetry(targets);
         telemetry.update();
@@ -249,6 +263,9 @@ public class TwoTipPark extends OpMode {
             pauseElapsedSeconds = 0.0;
             intakeIn = false;
             intakeOut = false;
+            flowerUp = false;
+            flowerDown = false;
+            flowerMid = false;
             shotSegment = -1;
             return null;
         }
@@ -259,10 +276,12 @@ public class TwoTipPark extends OpMode {
         while (segmentIndex < targets.size() - 1
                 && finishedSegment(targets.get(segmentIndex), xInches, yInches, headingRadians)) {
             latchIntake(targets.get(segmentIndex));
+            latchFlower(targets.get(segmentIndex));
             pauseSegment = -1;
             segmentIndex++;
         }
         latchIntake(targets.get(segmentIndex));
+        latchFlower(targets.get(segmentIndex));
 
         Target current = targets.get(segmentIndex);
         if (current.pauseSeconds > 0.0
@@ -302,6 +321,16 @@ public class TwoTipPark extends OpMode {
         }
         intakeIn = target.intakeIn;
         intakeOut = target.intakeOut;
+    }
+
+    /** A flower step replaces the latched ramp command. Motion steps leave it alone. */
+    private void latchFlower(Target target) {
+        if (!target.commandFlower) {
+            return;
+        }
+        flowerUp = target.flowerUp;
+        flowerDown = target.flowerDown;
+        flowerMid = target.flowerMid;
     }
 
     private double runningPauseSeconds(int index) {
@@ -386,14 +415,17 @@ public class TwoTipPark extends OpMode {
         telemetry.addData("Command", "axial %.2f lateral %.2f yaw %.2f", axial, lateral, yaw);
         String intake = calibrating ? "off" : intakeOut ? "out" : intakeIn ? "in" : "off";
         telemetry.addData("Intake", intake);
+        boolean flowerDownCommand = flowerDown && !(flowerUp && flowerMid);
+        String flower = flowerDownCommand ? "down" : flowerUp ? "up" : flowerMid ? "mid" : "hold";
+        telemetry.addData("Flower", flower);
         hardware.addMechanismTelemetry(telemetry);
         hardware.addDriveTelemetry(telemetry);
     }
 
     /**
      * One straight line, one line that also rotates the robot, one turn in
-     * place, one timed hold, one intake command, or one catapult shot, chained
-     * from the end of the previous path.
+     * place, one timed hold, one intake command, one catapult shot, or one
+     * flower-ramp command, chained from the end of the previous path.
      * Distances are inches. {@code travelDegrees} chooses the direction of
      * travel. {@code turnDegrees} chooses how far the robot rotates. Both are
      * clockwise-positive. Pause time is seconds.
@@ -467,6 +499,18 @@ public class TwoTipPark extends OpMode {
             return this;
         }
 
+        /**
+         * Raise, lower, or set the nectar-mid ramp position from here on.
+         * Arguments are up, down, and mid. Down wins over up, and up wins
+         * over mid, matching {@link Hardware#runFlowerRamp}. The ramps hold
+         * that position until a later {@code flower} call. The route does
+         * not wait for the servos.
+         */
+        PathBuilder flower(boolean up, boolean down, boolean mid) {
+            segments.add(Segment.flower(up, down, mid));
+            return this;
+        }
+
         List<Target> resolve() {
             double xInches = 0.0;
             double yInches = 0.0;
@@ -505,7 +549,11 @@ public class TwoTipPark extends OpMode {
                         segment.shoot4,
                         segment.shoot3,
                         segment.shoot2,
-                        segment.shoot1));
+                        segment.shoot1,
+                        segment.kind == Segment.Kind.FLOWER,
+                        segment.flowerUp,
+                        segment.flowerDown,
+                        segment.flowerMid));
             }
             return targets;
         }
@@ -530,7 +578,7 @@ public class TwoTipPark extends OpMode {
     }
 
     private static final class Segment {
-        enum Kind { LINEAR, MOVE, YAW, PAUSE, INTAKE, SHOOT }
+        enum Kind { LINEAR, MOVE, YAW, PAUSE, INTAKE, SHOOT, FLOWER }
 
         final Kind kind;
         final double distanceInches;
@@ -545,6 +593,9 @@ public class TwoTipPark extends OpMode {
         final boolean shoot3;
         final boolean shoot2;
         final boolean shoot1;
+        final boolean flowerUp;
+        final boolean flowerDown;
+        final boolean flowerMid;
 
         static Segment linear(double inches, double travelDegrees) {
             return motion(Kind.LINEAR, inches, travelDegrees, 0.0, 0.0);
@@ -564,22 +615,32 @@ public class TwoTipPark extends OpMode {
 
         private static Segment motion(Kind kind, double inches, double travelDegrees, double turnDegrees, double pauseSeconds) {
             return new Segment(kind, inches, travelDegrees, turnDegrees, pauseSeconds,
-                    false, false, false, false, false, false);
+                    false, false, false, false, false, false,
+                    false, false, false);
         }
 
         static Segment intake(boolean intakeIn, boolean intakeOut) {
             return new Segment(Kind.INTAKE, 0.0, 0.0, 0.0, 0.0,
-                    intakeIn, intakeOut, false, false, false, false);
+                    intakeIn, intakeOut, false, false, false, false,
+                    false, false, false);
         }
 
         static Segment shoot(boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1) {
             return new Segment(Kind.SHOOT, 0.0, 0.0, 0.0, 0.0,
-                    false, false, shoot4, shoot3, shoot2, shoot1);
+                    false, false, shoot4, shoot3, shoot2, shoot1,
+                    false, false, false);
+        }
+
+        static Segment flower(boolean up, boolean down, boolean mid) {
+            return new Segment(Kind.FLOWER, 0.0, 0.0, 0.0, 0.0,
+                    false, false, false, false, false, false,
+                    up, down, mid);
         }
 
         private Segment(Kind kind, double distanceInches, double travelDegrees, double turnDegrees,
                         double pauseSeconds, boolean intakeIn, boolean intakeOut,
-                        boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1) {
+                        boolean shoot4, boolean shoot3, boolean shoot2, boolean shoot1,
+                        boolean flowerUp, boolean flowerDown, boolean flowerMid) {
             this.kind = kind;
             this.distanceInches = distanceInches;
             this.travelDegrees = travelDegrees;
@@ -591,9 +652,25 @@ public class TwoTipPark extends OpMode {
             this.shoot3 = shoot3;
             this.shoot2 = shoot2;
             this.shoot1 = shoot1;
+            this.flowerUp = flowerUp;
+            this.flowerDown = flowerDown;
+            this.flowerMid = flowerMid;
         }
 
         String description() {
+            if (kind == Kind.FLOWER) {
+                boolean down = flowerDown && !(flowerUp && flowerMid);
+                if (down) {
+                    return "flower down";
+                }
+                if (flowerUp) {
+                    return "flower up";
+                }
+                if (flowerMid) {
+                    return "flower mid";
+                }
+                return "flower hold";
+            }
             if (kind == Kind.INTAKE) {
                 return intakeOut ? "intake out" : intakeIn ? "intake in" : "intake off";
             }
@@ -651,6 +728,10 @@ public class TwoTipPark extends OpMode {
         final boolean shoot3;
         final boolean shoot2;
         final boolean shoot1;
+        final boolean commandFlower;
+        final boolean flowerUp;
+        final boolean flowerDown;
+        final boolean flowerMid;
 
         Target(String description,
                double startXInches,
@@ -669,7 +750,11 @@ public class TwoTipPark extends OpMode {
                boolean shoot4,
                boolean shoot3,
                boolean shoot2,
-               boolean shoot1) {
+               boolean shoot1,
+               boolean commandFlower,
+               boolean flowerUp,
+               boolean flowerDown,
+               boolean flowerMid) {
             this.description = description;
             this.startXInches = startXInches;
             this.startYInches = startYInches;
@@ -688,6 +773,10 @@ public class TwoTipPark extends OpMode {
             this.shoot3 = shoot3;
             this.shoot2 = shoot2;
             this.shoot1 = shoot1;
+            this.commandFlower = commandFlower;
+            this.flowerUp = flowerUp;
+            this.flowerDown = flowerDown;
+            this.flowerMid = flowerMid;
         }
     }
 }

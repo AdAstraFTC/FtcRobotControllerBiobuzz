@@ -8,7 +8,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.team36103.Hardware;
 
 /**
- * Gamepad 1 drives field-centrically and runs the intake, catapult, and flower ramps.
+ * Gamepad 1 drives field-centrically. Gamepad 2 runs the intake, catapult, and flower ramps.
  * {@code init_loop} shows whether the Pinpoint is READY.
  */
 @TeleOp(name = "FieldCentric", group = "TeleOp")
@@ -55,31 +55,31 @@ public class FieldCentric extends OpMode {
         hardware.stopMechanisms();
     }
 
-    /** Gamepad 1: left trigger collects, left bumper ejects. Eject wins if both are held. */
+    /** Gamepad 2: left trigger collects, left bumper ejects. Eject wins if both are held. */
     private void runIntake() {
         hardware.runIntake(
-                gamepad1.left_trigger > Hardware.TRIGGER_THRESHOLD,
-                gamepad1.left_bumper);
+                gamepad2.left_trigger > Hardware.TRIGGER_THRESHOLD,
+                gamepad2.left_bumper);
     }
 
     /**
-     * Gamepad 1: right trigger 4-ball, Y 3-ball, B 2-ball, A 1-ball.
+     * Gamepad 2: right trigger 4-ball, Y 3-ball, B 2-ball, A 1-ball.
      * Right bumper pivots down and cancels a new shot.
      */
     private void runCatapult() {
         hardware.runCatapult(
-                gamepad1.right_trigger > Hardware.TRIGGER_THRESHOLD,
-                gamepad1.y,
-                gamepad1.b,
-                gamepad1.a,
-                gamepad1.right_bumper);
+                gamepad2.right_trigger > Hardware.TRIGGER_THRESHOLD,
+                gamepad2.y,
+                gamepad2.b,
+                gamepad2.a,
+                gamepad2.right_bumper);
     }
 
-    /** Gamepad 1: dpad up raises the ramps, dpad down lowers them, dpad left is nectar mid. */
+    /** Gamepad 2: dpad up raises the ramps, dpad down lowers them, dpad left is nectar mid. */
     private void runFlowerRamp() {
         hardware.runFlowerRamp(
-                gamepad1.dpad_up,
-                gamepad1.dpad_down,
-                gamepad1.dpad_left);
+                gamepad2.dpad_up,
+                gamepad2.dpad_down,
+                gamepad2.dpad_left);
     }
 }
