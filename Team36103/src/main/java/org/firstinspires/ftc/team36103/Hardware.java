@@ -88,7 +88,7 @@ public class Hardware {
     public static final double RIGHT_SERVO_START_DEG = 30.0;
     public static final double SERVO_TRAVEL_DEG = 105.0;
     /** Offset from raised that sheds nectar off the robot. */
-    public static final double SERVO_MID_DEG = 65.0;
+    public static final double SERVO_MID_DEG = 55.0;
 
     public static final DcMotor.Direction FRONT_LEFT_DIRECTION = DcMotor.Direction.REVERSE;
     public static final DcMotor.Direction FRONT_RIGHT_DIRECTION = DcMotor.Direction.FORWARD;
