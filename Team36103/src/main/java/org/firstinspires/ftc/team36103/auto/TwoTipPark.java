@@ -119,21 +119,17 @@ public class TwoTipPark extends OpMode {
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
-                .linear(6.0,0.0,0.0)
                 .shoot(true, false, false, false)
                 .pause(0.5)
-                .linear(7.0,0.0,-90)
-                .linear(9.0,-90,0.0)
+                .linear(6.0,0.0,-90)
+                .linear(6.0,-90,0.0)
                 .intake(true, false)
                 .linear(46,0.0, 0.0)
-                .pause(5)
                 .intake(false, false)
-                .linear(118, 100,-90)
+                .linear(120, 100,-90)
                 .linear(25,-90,0.0)
-                .shoot(true,false,false,false)
                 .linear(6,0.0,0.0)
                 .linear(41,90,0)
-                .linear(0.0,0,-90)
                 ;
     }
 

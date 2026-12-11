@@ -69,6 +69,7 @@ public class Time extends LinearOpMode {
         waitForStart();
 
         try {
+            hardware.runIntake(true, false);
             fireShot(false, false, false, true);
             driveFor(0.0, 0.0, TURN_POWER, LEG2_SECONDS, "Spin right");
             driveFor(FORWARD_POWER, 0.0, 0.0, LEG1_SECONDS, "Forward");
@@ -79,6 +80,7 @@ public class Time extends LinearOpMode {
             fireShot(false, false, false, true);
         } finally {
             hardware.stopDrive();
+            hardware.stopIntake();
             hardware.stopCatapult();
         }
     }

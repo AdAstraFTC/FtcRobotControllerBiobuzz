@@ -69,7 +69,7 @@ public class Time extends LinearOpMode {
         waitForStart();
 
         try {
-            fireShot(true, false, false, false);
+            fireShot(false, false, false, true);
             driveFor(0.0, 0.0, TURN_POWER, LEG2_SECONDS, "Spin right");
             driveFor(FORWARD_POWER, 0.0, 0.0, LEG1_SECONDS, "Forward");
             driveFor(0.0, 0.0, TURN_POWER, LEG2_SECONDS, "Spin right");
