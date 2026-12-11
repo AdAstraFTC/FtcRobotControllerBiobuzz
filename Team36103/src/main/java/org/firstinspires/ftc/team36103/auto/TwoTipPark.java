@@ -48,7 +48,7 @@ public class TwoTipPark extends OpMode {
      * Inside this distance, translation power falls from {@link #MAX_POWER}
      * toward {@link #MIN_POWER}. Raise it if the robot overshoots.
      */
-    public static double SLOW_DOWN_INCHES = 24.0;
+    public static double SLOW_DOWN_INCHES = 30.0;
 
     /** Translation power floor outside the position tolerance, so friction does not stall the approach. */
     public static double MIN_POWER = 0.40;
@@ -108,14 +108,17 @@ public class TwoTipPark extends OpMode {
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
-//                .shoot(true, false, false, false)
+                .shoot(true, false, false, false)
                 .pause(0.5)
                 .linear(6.0,0.0,-90)
                 .linear(6.0,-90,0.0)
-//                .intake(true, false)
+                .intake(true, false)
                 .linear(46,0.0, 0.0)
-//                .intake(false, false)
+                .intake(false, false)
                 .linear(120, 100,-90)
+                .linear(25,-90,0.0)
+                .linear(6,0.0,0.0)
+                .linear(41,90,0)
                 ;
     }
 
