@@ -69,6 +69,15 @@ public class TwoTipPark extends OpMode {
     /** Stop turning when the heading error is inside this many degrees. */
     public static double HEADING_TOLERANCE_DEGREES = 3.0;
 
+    /**
+     * While an {@code intake(true, false)} command is latched, collect for this long,
+     * then reverse briefly. The chain stalls under load and a short reverse frees it.
+     */
+    public static double INTAKE_FORWARD_SECONDS = 0.80;
+
+    /** Reverse pulse between collect periods. Zero disables the pulse. */
+    public static double INTAKE_REVERSE_SECONDS = 0.15;
+
     private Hardware hardware;
 
     private int segmentIndex;
@@ -86,6 +95,9 @@ public class TwoTipPark extends OpMode {
     /** Intake command latched by an {@code intake} step. It stays until the next one. */
     private boolean intakeIn;
     private boolean intakeOut;
+    /** True during the short reverse that frees a stalled intake chain. */
+    private boolean intakeReversing;
+    private long intakePulseNanos;
     /** Flower command latched by a {@code flower} step. It stays until the next one. */
     private boolean flowerUp;
     private boolean flowerDown;
@@ -125,8 +137,8 @@ public class TwoTipPark extends OpMode {
                 .linear(6.0,-90,0.0)
                 .intake(true, false)
                 .linear(46,0.0, 0.0)
+                .linear(118, 100,-90)
                 .intake(false, false)
-                .linear(120, 100,-90)
                 .linear(25,-90,0.0)
                 .linear(6,0.0,0.0)
                 .linear(41,90,0)
@@ -246,7 +258,7 @@ public class TwoTipPark extends OpMode {
         } else {
             hardware.driveFieldCentric(axial, lateral, yaw);
         }
-        hardware.runIntake(intakeIn, intakeOut);
+        runLatchedIntake();
         hardware.runFlowerRamp(flowerUp, flowerDown, flowerMid);
 
         addTelemetry(targets);
@@ -260,6 +272,31 @@ public class TwoTipPark extends OpMode {
             hardware.stopIntake();
             hardware.stopCatapult();
         }
+    }
+
+    /**
+     * A latched collect runs forward, then reverses for {@link #INTAKE_REVERSE_SECONDS}.
+     * Eject and off pass through with no pulse.
+     */
+    private void runLatchedIntake() {
+        boolean collect = intakeIn && !intakeOut;
+        if (!collect || INTAKE_REVERSE_SECONDS <= 0.0) {
+            intakeReversing = false;
+            intakePulseNanos = 0L;
+            hardware.runIntake(intakeIn, intakeOut);
+            return;
+        }
+        long now = System.nanoTime();
+        if (intakePulseNanos == 0L) {
+            intakePulseNanos = now;
+        }
+        double elapsed = (now - intakePulseNanos) / 1.0e9;
+        double phase = intakeReversing ? INTAKE_REVERSE_SECONDS : INTAKE_FORWARD_SECONDS;
+        if (elapsed >= Math.max(phase, 0.0)) {
+            intakeReversing = !intakeReversing;
+            intakePulseNanos = now;
+        }
+        hardware.runIntake(!intakeReversing, intakeReversing);
     }
 
     private Target selectTarget(List<Target> targets, double xInches, double yInches, double headingRadians) {
@@ -419,7 +456,11 @@ public class TwoTipPark extends OpMode {
                 hardware.getY(DistanceUnit.INCH),
                 hardware.getHeading(AngleUnit.DEGREES));
         telemetry.addData("Command", "axial %.2f lateral %.2f yaw %.2f", axial, lateral, yaw);
-        String intake = calibrating ? "off" : intakeOut ? "out" : intakeIn ? "in" : "off";
+        String intake = calibrating ? "off"
+                : intakeReversing ? "unjam"
+                : intakeOut ? "out"
+                : intakeIn ? "in"
+                : "off";
         telemetry.addData("Intake", intake);
         boolean flowerDownCommand = flowerDown && !(flowerUp && flowerMid);
         String flower = flowerDownCommand ? "down" : flowerUp ? "up" : flowerMid ? "mid" : "hold";
