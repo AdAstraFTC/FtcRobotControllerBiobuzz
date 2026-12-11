@@ -129,7 +129,7 @@ public class TwoTipPark extends OpMode {
                 .linear(120, 100,-90)
                 .linear(25,-90,0.0)
                 .linear(6,0.0,0.0)
-                .linear(41,90,0)
+                .linear(41,90,-90)
                 ;
     }
 

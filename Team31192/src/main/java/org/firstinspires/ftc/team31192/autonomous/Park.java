@@ -207,7 +207,7 @@ public class Park extends OpMode {
     public void stop() {
         if (hardware != null) {
             hardware.stopDrive();
-            hardware.stopLauncher();
+            hardware.stopTurret();
         }
     }
 

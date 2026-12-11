@@ -8,11 +8,11 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.team31192.Hardware;
 
 /**
- * Gamepad 1 drives. Gamepad 2 runs the intake and the launcher.
+ * Gamepad 1 drives. Gamepad 2 runs the intake, flywheel, and turret.
  *
- * <p>Left trigger collects and left bumper ejects. Collect wins.
- * Right trigger spins the flywheel at the set power. Right bumper kicks, and waits
- * if the wheel is below speed.
+ * <p>Left trigger collects. Right bumper reverses the intake and both kickers.
+ * Collect wins. Right trigger spins the flywheel at the set power. Left bumper
+ * kicks forward, and waits if the wheel is below speed.
  * D-pad right adds 0.01 flywheel power and d-pad left subtracts 0.01.
  * Gamepad 2 changes power. It starts at 0.57.
  * D-pad up extends the ramp and d-pad down retracts it. Extend wins.
@@ -55,11 +55,13 @@ public class FieldCentric extends OpMode {
         leftHeld = left;
 
         hardware.driveFieldCentric(axial, lateral, yaw);
-        hardware.runIntake(gamepad2.left_trigger > 0.5, gamepad2.left_bumper);
+        boolean collect = gamepad2.left_trigger > 0.5;
+        boolean eject = gamepad2.right_bumper;
+        hardware.runIntake(collect, eject);
         hardware.runFlywheel(gamepad2.right_trigger > 0.5, powerHundredths / 100.0);
-        hardware.runKicker(gamepad2.right_bumper);
+        hardware.runKicker(gamepad2.left_bumper, collect, eject);
         hardware.runRamp(gamepad2.dpad_up, gamepad2.dpad_down);
-        hardware.runLauncher(gamepad2.right_stick_x);
+        hardware.runTurret(gamepad2.right_stick_x);
 
         hardware.addDriveTelemetry(telemetry);
         hardware.addIntakeTelemetry(telemetry);
@@ -67,8 +69,8 @@ public class FieldCentric extends OpMode {
         telemetry.addData("Mode", "Field Centric");
         telemetry.addData("Flywheel set", "%.2f", powerHundredths / 100.0);
         telemetry.addLine("Driver  left stick drive, right stick turn");
-        telemetry.addLine("Intake  LT collect, LB eject");
-        telemetry.addLine("Launch  RT flywheel, RB kick at speed");
+        telemetry.addLine("Intake  LT collect, RB reverse intake and kickers");
+        telemetry.addLine("Flywheel RT on, LB kick at speed");
         telemetry.addLine("Power   dpad right +0.01, dpad left -0.01");
         telemetry.addLine("Ramp    dpad up extend, dpad down retract");
         telemetry.addLine("Aim     right stick, right is clockwise");
@@ -90,7 +92,7 @@ public class FieldCentric extends OpMode {
             hardware.stopIntake();
             hardware.stopKicker();
             hardware.stopFlywheel();
-            hardware.stopLauncher();
+            hardware.stopTurret();
         }
     }
 }
