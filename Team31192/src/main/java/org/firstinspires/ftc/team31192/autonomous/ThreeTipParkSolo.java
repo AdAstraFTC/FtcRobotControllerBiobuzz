@@ -26,7 +26,12 @@ import java.util.List;
  * it faces. {@code linear} with {@code turnDegrees} drives that same line and
  * rotates the robot across the distance. {@code turn} rotates in place.
  * {@code pause} holds the pose where the previous path ended. The next path
- * starts where the previous one ended.</p>
+ * starts where the previous one ended. {@code spin} latches the flywheel onto
+ * every following path. {@code aim} moves the turret that many degrees from
+ * where it is when the next path starts. Positive is clockwise. The turret
+ * holds the new angle until the next {@code aim}. {@code shoot(true)} runs
+ * the intake and both kickers until {@code shoot(false)}. {@code intake(true)}
+ * collects without kicking.</p>
  *
  * <p>Constructs {@link Hardware} only. Hardware already owns the drive motors
  * and the Pinpoint. Leave Pedro's {@code Follower} out of this OpMode.</p>
@@ -71,7 +76,6 @@ public class ThreeTipParkSolo extends OpMode {
 
     /** Stop turning when the heading error is inside this many degrees. */
     public static double HEADING_TOLERANCE_DEGREES = 3.0;
-
     private Hardware hardware;
 
     private int segmentIndex;
@@ -85,6 +89,11 @@ public class ThreeTipParkSolo extends OpMode {
     private boolean holding;
     private boolean pausing;
     private boolean calibrating;
+    /** Last {@code aim} already added. Zero means the turret is still on the init zero. */
+    private int appliedAimSerial;
+    /** Absolute degree goal after the relative aims applied so far. */
+    private double heldAimDegrees;
+    private boolean holdingAim;
 
     /**
      * Stack the autonomous here. Each call adds one path, in order.
@@ -99,38 +108,56 @@ public class ThreeTipParkSolo extends OpMode {
      * clock starts once the robot is inside the tolerances, and the drive keeps
      * correcting until the time is up.</p>
      *
-     * <p>This runs every loop. Read constants here, not the live pose, so a
-     * Panels edit moves the targets without restarting the route.</p>
+     * <p>{@code spin}, {@code shoot}, and {@code intake} do not add a pose. They
+     * latch onto every path after them. {@code aim} adds its degrees to the
+     * turret angle once, when the next path starts, and that angle is held
+     * until the next {@code aim}. This runs every loop. Read constants here,
+     * not the live pose, so a Panels edit moves the targets without restarting
+     * the route.</p>
      */
     private PathBuilder buildPath() {
         return new PathBuilder()
+                .spin(0.4)
+                .aim(-80)
                 // Shoot preloaded POLLEN (TIP 1)
+                .shoot(true)
                 .pause(2.0)
+                .shoot(false)
                 // Intake from GARDEN
-                .linear(23,0)
-                // Move to left FLOWER
-                .linear(120,108,90)
-                // Shoot POLLEN & intake from FLOWER (TIP 2)
+                .intake(true)
+                .linear(23, 0)
+                .intake(false)
+                // Move to left FLOWER. Another 20 degrees counterclockwise from where the turret is.
+                .aim(-20)
+                .linear(120, 108, 90)
+                // Shoot POLLEN and intake from FLOWER (TIP 2)
+                .shoot(true)
                 .pause(4.0)
-                .linear(83,204,-90)
+                .shoot(false)
+                .linear(83, 204, -90)
                 .pause(2.0)
-                .linear(48,-128,-180)
+                .linear(48, -128, -180)
                 .pause(4.0)
-                .linear(90,-108,0)
+                .linear(90, -108, 0)
                 ;
     }
 
     @Override
     public void init() {
         hardware = new Hardware(hardwareMap);
+        // Zero only while the turret is physically aimed forward.
+        hardware.resetTurretAngle();
     }
 
     @Override
     public void init_loop() {
         hardware.updatePose();
+        List<Target> targets = buildPath().resolve();
+        commandShooter(targets, false);
         hardware.addInitTelemetry(telemetry);
-        addRouteTelemetry(buildPath().resolve());
-        telemetry.addLine("Press START to follow the route and hold.");
+        hardware.addIntakeTelemetry(telemetry);
+        addRouteTelemetry(targets);
+        telemetry.addLine("Aim the turret forward before INIT. Wait for Feed READY, then START.");
         telemetry.update();
     }
 
@@ -147,6 +174,7 @@ public class ThreeTipParkSolo extends OpMode {
             holding = false;
             pausing = false;
             calibrating = true;
+            commandShooter(targets, false);
             telemetry.addLine("Pinpoint is still calibrating. Holding still.");
             addTelemetry(targets);
             telemetry.update();
@@ -167,6 +195,7 @@ public class ThreeTipParkSolo extends OpMode {
             holding = true;
             pausing = false;
             hardware.stopDrive();
+            commandShooter(targets, true);
             addTelemetry(targets);
             telemetry.update();
             return;
@@ -211,14 +240,72 @@ public class ThreeTipParkSolo extends OpMode {
             hardware.driveFieldCentric(axial, lateral, yaw);
         }
 
+        commandShooter(targets, true);
         addTelemetry(targets);
         telemetry.update();
+    }
+
+    /**
+     * Turret and flywheel follow the current path for the whole auto.
+     * Intake and kickers run only after START, and only on a path that asked.
+     * {@link Hardware#setFlywheelPower} is what samples flywheel speed, so the
+     * kickers stay off until this runs every loop and the wheel has held speed.
+     */
+    private void commandShooter(List<Target> targets, boolean feed) {
+        if (targets.isEmpty()) {
+            hardware.stopFlywheel();
+            hardware.stopIntake();
+            hardware.stopKicker();
+            return;
+        }
+        int index = Math.max(0, Math.min(segmentIndex, targets.size() - 1));
+        Target target = targets.get(index);
+        hardware.setFlywheelPower(target.flywheelPower);
+        holdAim(targets, index);
+        boolean shoot = feed && target.shootOn;
+        boolean collect = feed && (target.shootOn || target.intakeOn);
+        hardware.runIntake(collect, false);
+        hardware.runKicker(shoot, false, false);
+    }
+
+    /**
+     * Each {@code aim} is added once. The first one starts at the measured
+     * angle. The next one adds to the angle already commanded, so a slow move
+     * does not drop the degrees still left. {@link #buildPath()} runs every
+     * loop, so the same delta must not be added again. The result is then held.
+     */
+    private void holdAim(List<Target> targets, int index) {
+        int serial = targets.get(index).aimSerial;
+        if (serial > appliedAimSerial) {
+            double degrees = holdingAim ? heldAimDegrees : hardware.getTurretAngle();
+            for (int step = appliedAimSerial + 1; step <= serial; step++) {
+                degrees += aimDelta(targets, step);
+            }
+            heldAimDegrees = degrees;
+            appliedAimSerial = serial;
+            holdingAim = true;
+        }
+        if (holdingAim) {
+            hardware.setTurretAngle(heldAimDegrees);
+        }
+    }
+
+    private static double aimDelta(List<Target> targets, int serial) {
+        for (Target target : targets) {
+            if (target.aimSerial == serial) {
+                return target.aimDelta;
+            }
+        }
+        return 0.0;
     }
 
     @Override
     public void stop() {
         if (hardware != null) {
             hardware.stopDrive();
+            hardware.stopIntake();
+            hardware.stopKicker();
+            hardware.stopFlywheel();
             hardware.stopTurret();
         }
     }
@@ -334,6 +421,13 @@ public class ThreeTipParkSolo extends OpMode {
             if (target.pauseSeconds > 0.0) {
                 telemetry.addData("Pause", "%.1f / %.1f s", pauseElapsedSeconds, target.pauseSeconds);
             }
+            if (target.shootOn) {
+                telemetry.addData("Shooter", "SHOOT");
+            } else if (target.intakeOn) {
+                telemetry.addData("Shooter", "INTAKE");
+            } else {
+                telemetry.addData("Shooter", "OFF");
+            }
         }
         String state = calibrating ? "CALIBRATING" : holding ? "HOLDING" : pausing ? "PAUSING" : "DRIVING";
         telemetry.addData("State", state);
@@ -343,6 +437,7 @@ public class ThreeTipParkSolo extends OpMode {
                 hardware.getHeading(AngleUnit.DEGREES));
         telemetry.addData("Command", "axial %.2f lateral %.2f yaw %.2f", axial, lateral, yaw);
         hardware.addDriveTelemetry(telemetry);
+        hardware.addIntakeTelemetry(telemetry);
     }
 
     /**
@@ -350,10 +445,17 @@ public class ThreeTipParkSolo extends OpMode {
      * place, or one timed hold, chained from the end of the previous path.
      * Distances are inches. {@code travelDegrees} chooses the direction of
      * travel. {@code turnDegrees} chooses how far the robot rotates. Both are
-     * clockwise-positive. Pause time is seconds.
+     * clockwise-positive. Pause time is seconds. {@code spin}, {@code aim},
+     * {@code shoot}, and {@code intake} latch onto the paths that follow them.
      */
     private static final class PathBuilder {
         private final List<Segment> segments = new ArrayList<>();
+        private double flywheelPower = 0.0;
+        /** 0 until the first {@code aim}. Each call uses the next number. */
+        private int aimSerial = 0;
+        private double aimDelta = 0.0;
+        private boolean intakeOn = false;
+        private boolean shootOn = false;
 
         /**
          * Drive straight. The robot does not rotate. {@code travelDegrees} is
@@ -362,7 +464,7 @@ public class ThreeTipParkSolo extends OpMode {
          * heading those angles are measured from.
          */
         PathBuilder linear(double inches, double travelDegrees) {
-            segments.add(Segment.linear(inches, travelDegrees));
+            segments.add(stamp(Segment.linear(inches, travelDegrees)));
             return this;
         }
 
@@ -377,7 +479,7 @@ public class ThreeTipParkSolo extends OpMode {
             if (turnDegrees == 0.0) {
                 return linear(inches, travelDegrees);
             }
-            segments.add(Segment.move(inches, travelDegrees, turnDegrees));
+            segments.add(stamp(Segment.move(inches, travelDegrees, turnDegrees)));
             return this;
         }
 
@@ -386,7 +488,7 @@ public class ThreeTipParkSolo extends OpMode {
          * takes the short way, so keep this inside 180 degrees.
          */
         PathBuilder turn(double turnDegrees) {
-            segments.add(Segment.turn(turnDegrees));
+            segments.add(stamp(Segment.turn(turnDegrees)));
             return this;
         }
 
@@ -396,8 +498,51 @@ public class ThreeTipParkSolo extends OpMode {
          * and heading tolerances. Zero or less adds no wait.
          */
         PathBuilder pause(double seconds) {
-            segments.add(Segment.pause(seconds));
+            segments.add(stamp(Segment.pause(seconds)));
             return this;
+        }
+
+        /**
+         * Hold this flywheel power on every following path. {@code power} is a
+         * fraction of {@link Hardware#FLYWHEEL_RPM}. The wheel keeps that speed
+         * while the robot drives. Zero holds the wheel stopped.
+         */
+        PathBuilder spin(double power) {
+            flywheelPower = power;
+            return this;
+        }
+
+        /**
+         * Move the turret this many degrees from its current aim. The first call
+         * starts at the measured angle. Positive is clockwise. The turret holds
+         * that angle through the following paths until the next {@code aim}.
+         */
+        PathBuilder aim(double degrees) {
+            aimSerial++;
+            aimDelta = degrees;
+            return this;
+        }
+
+        /**
+         * Collect on every following path until {@code intake(false)}.
+         * The intake runs and the kickers stay off.
+         */
+        PathBuilder intake(boolean on) {
+            intakeOn = on;
+            return this;
+        }
+
+        /**
+         * Shoot on every following path until {@code shoot(false)}.
+         * The intake and both kickers run. Kickers wait until the flywheel has held speed.
+         */
+        PathBuilder shoot(boolean on) {
+            shootOn = on;
+            return this;
+        }
+
+        private Segment stamp(Segment segment) {
+            return segment.withFeed(flywheelPower, aimSerial, aimDelta, intakeOn, shootOn);
         }
 
         List<Target> resolve() {
@@ -430,7 +575,12 @@ public class ThreeTipParkSolo extends OpMode {
                         headingRadians,
                         headingDelta,
                         segment.kind == Segment.Kind.MOVE,
-                        segment.pauseSeconds));
+                        segment.pauseSeconds,
+                        segment.flywheelPower,
+                        segment.aimSerial,
+                        segment.aimDelta,
+                        segment.intakeOn,
+                        segment.shootOn));
             }
             return targets;
         }
@@ -464,6 +614,13 @@ public class ThreeTipParkSolo extends OpMode {
         /** How far the robot rotates, positive clockwise. Zero when the heading is held. */
         final double turnDegrees;
         final double pauseSeconds;
+        final double flywheelPower;
+        /** 0 until an {@code aim} covers this path. Each {@code aim} has its own number. */
+        final int aimSerial;
+        /** Degrees added once when this serial first becomes current. Clockwise is positive. */
+        final double aimDelta;
+        final boolean intakeOn;
+        final boolean shootOn;
 
         static Segment linear(double inches, double travelDegrees) {
             return new Segment(Kind.LINEAR, inches, travelDegrees, 0.0, 0.0);
@@ -482,30 +639,54 @@ public class ThreeTipParkSolo extends OpMode {
         }
 
         private Segment(Kind kind, double distanceInches, double travelDegrees, double turnDegrees, double pauseSeconds) {
+            this(kind, distanceInches, travelDegrees, turnDegrees, pauseSeconds, 0.0, 0, 0.0, false, false);
+        }
+
+        private Segment(Kind kind, double distanceInches, double travelDegrees, double turnDegrees, double pauseSeconds,
+                        double flywheelPower, int aimSerial, double aimDelta, boolean intakeOn, boolean shootOn) {
             this.kind = kind;
             this.distanceInches = distanceInches;
             this.travelDegrees = travelDegrees;
             this.turnDegrees = turnDegrees;
             this.pauseSeconds = pauseSeconds;
+            this.flywheelPower = flywheelPower;
+            this.aimSerial = aimSerial;
+            this.aimDelta = aimDelta;
+            this.intakeOn = intakeOn;
+            this.shootOn = shootOn;
+        }
+
+        Segment withFeed(double flywheelPower, int aimSerial, double aimDelta, boolean intakeOn, boolean shootOn) {
+            return new Segment(kind, distanceInches, travelDegrees, turnDegrees, pauseSeconds,
+                    flywheelPower, aimSerial, aimDelta, intakeOn, shootOn);
         }
 
         String description() {
+            String motion;
             if (kind == Kind.PAUSE) {
-                return String.format("pause %.1f s", pauseSeconds);
-            }
-            if (kind == Kind.YAW) {
+                motion = String.format("pause %.1f s", pauseSeconds);
+            } else if (kind == Kind.YAW) {
                 String direction = turnDegrees >= 0.0 ? "CW" : "CCW";
-                return String.format("turn %.1f deg %s", Math.abs(turnDegrees), direction);
+                motion = String.format("turn %.1f deg %s", Math.abs(turnDegrees), direction);
+            } else {
+                String direction = travelDegrees >= 0.0 ? "CW" : "CCW";
+                if (kind == Kind.MOVE) {
+                    String turn = turnDegrees >= 0.0 ? "CW" : "CCW";
+                    motion = String.format("travel %.1f in at %.1f deg %s, turn %.1f deg %s",
+                            distanceInches, Math.abs(travelDegrees), direction,
+                            Math.abs(turnDegrees), turn);
+                } else {
+                    motion = String.format("travel %.1f in at %.1f deg %s",
+                            distanceInches, Math.abs(travelDegrees), direction);
+                }
             }
-            String direction = travelDegrees >= 0.0 ? "CW" : "CCW";
-            if (kind == Kind.MOVE) {
-                String turn = turnDegrees >= 0.0 ? "CW" : "CCW";
-                return String.format("travel %.1f in at %.1f deg %s, turn %.1f deg %s",
-                        distanceInches, Math.abs(travelDegrees), direction,
-                        Math.abs(turnDegrees), turn);
+            if (shootOn) {
+                return motion + ", shoot";
             }
-            return String.format("travel %.1f in at %.1f deg %s",
-                    distanceInches, Math.abs(travelDegrees), direction);
+            if (intakeOn) {
+                return motion + ", intake";
+            }
+            return motion;
         }
     }
 
@@ -521,6 +702,11 @@ public class ThreeTipParkSolo extends OpMode {
         final double headingDeltaRadians;
         final boolean turnWhileMoving;
         final double pauseSeconds;
+        final double flywheelPower;
+        final int aimSerial;
+        final double aimDelta;
+        final boolean intakeOn;
+        final boolean shootOn;
 
         Target(String description,
                double startXInches,
@@ -531,7 +717,12 @@ public class ThreeTipParkSolo extends OpMode {
                double headingRadians,
                double headingDeltaRadians,
                boolean turnWhileMoving,
-               double pauseSeconds) {
+               double pauseSeconds,
+               double flywheelPower,
+               int aimSerial,
+               double aimDelta,
+               boolean intakeOn,
+               boolean shootOn) {
             this.description = description;
             this.startXInches = startXInches;
             this.startYInches = startYInches;
@@ -542,6 +733,11 @@ public class ThreeTipParkSolo extends OpMode {
             this.headingDeltaRadians = headingDeltaRadians;
             this.turnWhileMoving = turnWhileMoving;
             this.pauseSeconds = pauseSeconds;
+            this.flywheelPower = flywheelPower;
+            this.aimSerial = aimSerial;
+            this.aimDelta = aimDelta;
+            this.intakeOn = intakeOn;
+            this.shootOn = shootOn;
         }
     }
 }

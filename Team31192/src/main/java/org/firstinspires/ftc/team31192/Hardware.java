@@ -124,8 +124,8 @@ public class Hardware {
     public static final double TURRET_STICK_DEADBAND = 0.05;
     private static final int TURRET_TOLERANCE_TICKS =
             (int) Math.round(TURRET_TOLERANCE_DEGREES / 360.0 * TURRET_TICKS_PER_REV);
-    public static final double RAMP_RETRACTED = 0.21;
-    public static final double RAMP_EXTENDED = 1.0;
+    public static final double RAMP_RETRACTED = 0.20; //0.21
+    public static final double RAMP_EXTENDED = 0.95; // 1.0
     public static final DcMotor.Direction FRONT_LEFT_DIRECTION = DcMotor.Direction.REVERSE;
     public static final DcMotor.Direction FRONT_RIGHT_DIRECTION = DcMotor.Direction.FORWARD;
     public static final DcMotor.Direction BACK_LEFT_DIRECTION = DcMotor.Direction.REVERSE;

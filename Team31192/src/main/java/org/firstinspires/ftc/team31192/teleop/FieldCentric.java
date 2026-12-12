@@ -23,7 +23,7 @@ public class FieldCentric extends OpMode {
 
     /** One d-pad edge changes flywheel power by 0.01. Stored as hundredths to avoid drift. */
     private static final int POWER_STEP_HUNDREDTHS = 1;
-    private static final int START_POWER_HUNDREDTHS = 57;
+    private static final int START_POWER_HUNDREDTHS = 40;
 
     private Hardware hardware;
     private int powerHundredths = START_POWER_HUNDREDTHS;
