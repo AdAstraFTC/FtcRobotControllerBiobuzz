@@ -153,11 +153,11 @@ public class ThreeTipParkSolo extends OpMode {
     public void init_loop() {
         hardware.updatePose();
         List<Target> targets = buildPath().resolve();
-        commandShooter(targets, false);
+        commandShooter(targets, false, false);
         hardware.addInitTelemetry(telemetry);
         hardware.addIntakeTelemetry(telemetry);
         addRouteTelemetry(targets);
-        telemetry.addLine("Aim the turret forward before INIT. Wait for Feed READY, then START.");
+        telemetry.addLine("Aim the turret forward before INIT. Flywheel starts at START.");
         telemetry.update();
     }
 
@@ -174,7 +174,7 @@ public class ThreeTipParkSolo extends OpMode {
             holding = false;
             pausing = false;
             calibrating = true;
-            commandShooter(targets, false);
+            commandShooter(targets, false, true);
             telemetry.addLine("Pinpoint is still calibrating. Holding still.");
             addTelemetry(targets);
             telemetry.update();
@@ -195,7 +195,7 @@ public class ThreeTipParkSolo extends OpMode {
             holding = true;
             pausing = false;
             hardware.stopDrive();
-            commandShooter(targets, true);
+            commandShooter(targets, true, true);
             addTelemetry(targets);
             telemetry.update();
             return;
@@ -240,18 +240,19 @@ public class ThreeTipParkSolo extends OpMode {
             hardware.driveFieldCentric(axial, lateral, yaw);
         }
 
-        commandShooter(targets, true);
+        commandShooter(targets, true, true);
         addTelemetry(targets);
         telemetry.update();
     }
 
     /**
-     * Turret and flywheel follow the current path for the whole auto.
-     * Intake and kickers run only after START, and only on a path that asked.
+     * The turret follows the current path from INIT. The flywheel stays stopped
+     * until {@code spin} is true, which starts at START. Intake and kickers run
+     * only after START, and only on a path that asked.
      * {@link Hardware#setFlywheelPower} is what samples flywheel speed, so the
      * kickers stay off until this runs every loop and the wheel has held speed.
      */
-    private void commandShooter(List<Target> targets, boolean feed) {
+    private void commandShooter(List<Target> targets, boolean feed, boolean spin) {
         if (targets.isEmpty()) {
             hardware.stopFlywheel();
             hardware.stopIntake();
@@ -260,7 +261,11 @@ public class ThreeTipParkSolo extends OpMode {
         }
         int index = Math.max(0, Math.min(segmentIndex, targets.size() - 1));
         Target target = targets.get(index);
-        hardware.setFlywheelPower(target.flywheelPower);
+        if (spin) {
+            hardware.setFlywheelPower(target.flywheelPower);
+        } else {
+            hardware.stopFlywheel();
+        }
         holdAim(targets, index);
         boolean shoot = feed && target.shootOn;
         boolean collect = feed && (target.shootOn || target.intakeOn);
